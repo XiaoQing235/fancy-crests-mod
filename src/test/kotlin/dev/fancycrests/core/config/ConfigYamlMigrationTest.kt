@@ -22,10 +22,53 @@ class ConfigYamlMigrationTest {
             assertTrue(service.loadOrCreate() is ConfigLoadResult.Success)
             val yaml = Files.readString(path)
             assertTrue(yaml.contains("channels:"))
+            assertTrue(yaml.contains("# 显示通道 / Display channels"))
+            assertTrue(yaml.contains("# nametag:"), "the optional nametag example must be visible")
+            val parsed = ConfigYaml.parse(yaml).asJsonObject
+            assertFalse(parsed.has("nametag"), "a commented example must not change the defaults")
+            assertTrue(parsed.getAsJsonObject("conditions").isEmpty)
+            val before = service.current
             assertTrue(service.loadOrCreate() is ConfigLoadResult.Success)
+            val after = service.current
+            assertEquals(before.channels, after.channels)
+            assertEquals(before.equipment, after.equipment)
+            assertEquals(before.nickname.pattern.pattern(), after.nickname.pattern.pattern())
+            assertEquals(before.firstLineTemplate, after.firstLineTemplate)
+            assertEquals(before.render, after.render)
+            assertEquals(before.titles, after.titles)
         } finally {
             service.stop()
         }
+    }
+
+    @Test
+    fun `comments and spacing preserve existing configured values`() {
+        val yaml = """
+            channels:
+              headRender: true
+            conditions:
+              nick:
+                conditions: ["%player%=TestPlayer"]
+                true: "&aYes"
+                false: ""
+            titles:
+            - id: first
+              slot: prefix
+              displayName: First
+              text: "&a[First]"
+            - id: second
+              slot: suffix
+              displayName: Second
+              text: "&b[Second]"
+            nametag:
+              lines:
+              - content: "%condition:nick%"
+                selfVisible: true
+        """.trimIndent() + "\n"
+        val annotated = ConfigYamlComments.annotate(yaml)
+        assertEquals(ConfigYaml.parse(yaml), ConfigYaml.parse(annotated))
+        assertTrue(annotated.contains("\n\n- id: second"))
+        assertTrue(annotated.contains("# 多行头顶文字 / Multi-line nametags"))
     }
 
     @Test

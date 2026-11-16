@@ -520,7 +520,8 @@ class ConfigService(
             val parent = configFile.toAbsolutePath().parent
             if (parent != null) Files.createDirectories(parent)
             val temp = configFile.resolveSibling(configFile.fileName.toString() + ".tmp")
-            Files.writeString(temp, ConfigYaml.dump(toJson(config)), StandardCharsets.UTF_8)
+            val yaml = ConfigYaml.dump(toJson(config))
+            Files.writeString(temp, ConfigYamlComments.annotate(yaml), StandardCharsets.UTF_8)
             try {
                 Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (e: Exception) {
