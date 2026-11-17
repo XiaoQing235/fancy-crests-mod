@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.md)
 
-这是一个面向服务端的 [Fabric](https://fabricmc.net/) 模组，客户端无需安装任何内容。它能为玩家提供丰富的自定义称号体验：支持限制数量并自由排序的前后缀、可自定义或从预设挑选的昵称，以及由管理员灵活配置的第二行文本。
+这是一个面向服务端的 [Fabric](https://fabricmc.net/) 模组，客户端无需安装任何内容。它能为玩家提供丰富的自定义称号体验：支持限制数量并自由排序的前后缀、可自定义或从预设挑选的昵称，以及由管理员灵活配置的最多 255 行头顶文本。
 
 > [!CAUTION]
 > 本项目在 **GPT-6-Astra**、**DeepSeek-V4.1-Flash-1017** 和 **GLM-5.3** 的协助下完成开发。
@@ -19,9 +19,9 @@
 
 - **前缀和后缀**：每位玩家都可以同时装备多个称号，展示顺序与装备顺序一致；每个槽位的数量上限均可按需配置。
 - **昵称系统**：支持校验昵称长度、允许字符和保留名称，也可以为特定玩家配置绕过校验的权限节点。
-- **管理员控制的第二行**：静态文本可以与内置占位符自由组合；规则支持按优先级和目标条件匹配，并按设定的游戏刻间隔刷新。
-- **玩家可控制的第一行**：支持调整 `prefixes`、`name`、`suffixes` 片段的排列顺序，以及它们之间的分隔符。
-- **专为原版客户端渲染**：每个目标都会对应一组虚拟 `text_display` 实体（可选包含第二行实体），并通过每位玩家自己的客户端虚拟队伍发送数据，不会在服务端创建或修改任何真实的记分板队伍。
+- **可配置的多行头顶文本**：文本可以与占位符和命名条件组合，每行单独设置可见性和刷新间隔。
+- **显示名称模板**：支持调整 `prefixes`、`name`、`suffixes` 片段的排列顺序和分隔符。
+- **专为原版客户端渲染**：可见的头顶行使用虚拟 `text_display` 实体，客户端虚拟队伍负责隐藏原版名称，不会更改服务端真实记分板队伍。
 - **原生 GUI 菜单**：玩家可以直接在原版容器菜单中浏览、预览并装备称号，上手直观。
 - **数据持久化**：底层使用带乐观版本控制的 SQLite 存储数据，服务器重启后玩家的选择依然完整保留。
 - **配置热重载**：执行 `/fancycrests reload` 即可原子替换当前配置，并自动重新校验在线玩家的状态。
@@ -73,7 +73,7 @@
 | `grant <player> <titleId>`  | 添加本地称号所有权记录             |
 | `revoke <player> <titleId>` | 撤销本地称号所有权记录             |
 | `inspect <player>`          | 显示玩家状态、所有权和已装备称号   |
-| `preview <player>`          | 解析旧版及自定义头顶文字，但不修改状态 |
+| `preview <player>`          | 解析显示名称及各头顶行，但不修改状态 |
 | `reload`                    | 原子重载配置                       |
 | `validate`                  | 校验磁盘上的配置文件，但不应用配置 |
 | `diagnose`                  | 查看通道、权限后端、目录和存储状态 |
@@ -98,7 +98,7 @@
 | `fancycrests.admin.diagnose`           | 管理员                     |
 | `fancycrests.admin.nickname_reset`     | 管理员                     |
 
-在 Fancy Crests 中，管理员默认还拥有称号定义和第二行规则条件中所使用的自定义权限节点。不过这些权限仅在模组内部生效，不会写入 LuckPerms，也不会授予其他模组。玩家的管理员身份由原版管理员列表决定，包括较低等级的管理员以及符合条件的单人游戏存档房主。
+在 Fancy Crests 中，管理员默认还拥有称号定义和命名条件中所使用的自定义权限节点。不过这些权限仅在模组内部生效，不会写入 LuckPerms，也不会授予其他模组。玩家的管理员身份由原版管理员列表决定，包括较低等级的管理员以及符合条件的单人游戏存档房主。
 
 每个权限节点的判定顺序依次为：明确拒绝 → 明确允许 → 管理员对模组节点的访问权 → 上表规定的默认值。无论来自哪个后端，拒绝规则的优先级都高于允许或管理员身份。因此，你可以通过内置 `permissions.nodes` 的拒绝列表，或在 LuckPerms 中将节点设为 `false`，来单独禁用某位管理员的特定节点。如果管理员的外部权限数据仍在加载中，系统会等待数据加载完成并确认没有拒绝规则后，再授予其访问权。在线玩家的管理员身份发生变化后，模组会自动重新校验其已装备的称号与显示状态。
 
@@ -110,25 +110,25 @@
 
 | 配置区段            | 用途                                                         |
 | ------------------- | ------------------------------------------------------------ |
-| `channels`          | 独立开关：`headRender`、`chat`、`tabList`、`placeholdersExport`；可选的 `headRenderTemplate` / `chatTemplate` / `tabListTemplate` 可为各通道覆盖全局第一行模板（未设置表示继承全局模板；`[]` 表示该通道不显示第一行） |
+| `channels`          | 独立开关：`headRender`、`chat`、`tabList`、`placeholdersExport`；可选的 `headRenderTemplate` / `chatTemplate` / `tabListTemplate` 可为各通道覆盖全局显示名称模板（未设置表示继承全局模板；`[]` 表示该通道的名称为空） |
 | `equipment`         | 每位玩家的 `maxPrefixes` / `maxSuffixes` 上限（0–10；`0` 会禁用对应槽位） |
 | `nickname`          | `maxLength` / `minLength`（1–64）、`pattern`、`reservedNames`、`allowSet` |
 | `permissions.nodes` | 内置后端：按 UUID 设置 `allow` / `deny` 列表（支持以 `.*` 结尾的通配符） |
 | `displayTemplate` | 按顺序排列的片段，类型为 `prefixes` / `name` / `suffixes`；每段可设 `separator` 和可选的 `separatorStyle` |
-| `secondLineRules`   | `id`、`priority`（0–1000）、`condition`（`dimension` / `permission`）、`template`、`refreshTicks`（1–72000，默认 20） |
+| `conditions`        | 可在文本模板中通过 `%condition:name%` 引用的命名条件 |
 | `nametag.lines`     | 从上到下排列的头顶文字，最多 255 行；每行单独配置 |
-| `render`            | `distanceBlocks`（8–128）以及第一行和第二行的偏移量          |
+| `render`            | `distanceBlocks`（8–128）、底部行的 `offset` 和非负的 `lineSpacing` |
 | `titles`            | `id`、`slot`（`prefix`/`suffix`）、`displayName`、`text`（`&` 颜色代码）、`permission`、`category`、`iconItem`、`sortOrder`（0–10000） |
 
 你可以在 `nickname` 区段中添加 `presets` 列表，按菜单中希望展示的顺序列出可选昵称，例如：`presets: ["&aExplorer", "&bBuilder"]`。拥有 `fancycrests.menu` 权限的玩家即使没有自定义昵称权限，也能在菜单里直接选择预设或重置昵称。不过预设依然需要通过昵称长度、格式、保留名称和玩家重名检查；如果将 `allowSet` 设为 `false`，则会同时禁用预设选择和自定义输入，但依然允许玩家重置昵称。
 
 称号在菜单中默认使用命名牌图标。如果想更换图标，只需把 `iconItem` 设为已注册的物品 ID（例如 `minecraft:diamond`）。已装备的称号在菜单中会带有附魔光效，未装备的则没有，方便玩家一眼区分。
 
-所有数值字段都会进行严格校验：`3.0` 会作为整数 `3` 正常接受，而 `3.9`、`1e5` 以及超出字段允许范围的值都会直接报错，并指出精确路径。`dimension` 条件若未指定命名空间，会自动补全原版命名空间（如 `overworld` → `minecraft:overworld`）；此外，昵称的首尾不能包含空白字符。
+所有数值字段都会进行严格校验：`3.0` 会作为整数 `3` 正常接受，而 `3.9`、`1e5` 以及超出字段允许范围的值都会直接报错，并指出精确路径。昵称的首尾不能包含空白字符。
 
 带有 `permission` 的称号，仅能由在本地拥有该称号，或被当前权限后端允许使用对应节点的玩家装备。
 
-添加 `nametag.lines` 后，自定义行会替换原有两行头顶显示。每行可以分别设置文本、是否穿墙、刷新间隔（服务器 tick）以及是否允许玩家本人看见：
+通过 `nametag.lines` 配置头顶显示。每行可以分别设置文本、是否穿墙、刷新间隔（服务器 tick）以及是否允许玩家本人看见：
 
 ```yaml
 nametag:
@@ -143,7 +143,7 @@ nametag:
       selfVisible: false
 ```
 
-头顶行中的 `%fancycrests:display%` 是按第一行模板拼好的完整内容，`%fancycrests:belowname%` 是当前匹配的旧版第二行规则。`seeThrough` 和 `selfVisible` 默认为 `false`，`refreshTicks` 默认为 20。玩家自己的显示开关默认开启，并会跨重启保存；可使用菜单中的末影之眼或 `/fancycrests nametag on|off` 切换。只有个人开关和该行 `selfVisible` 同时开启，本人才能看见该行。不配置 `nametag` 时保留原有两行显示；`lines: []` 则不显示自定义头顶行。现有第一、二行偏移量决定行间距。
+头顶行中的 `%fancycrests:display%` 是按显示名称模板拼好的完整内容。`seeThrough` 和 `selfVisible` 默认为 `false`，`refreshTicks` 默认为 20。玩家自己的显示开关默认开启，并会跨重启保存；可使用菜单中的末影之眼或 `/fancycrests nametag on|off` 切换。只有个人开关和该行 `selfVisible` 同时开启，本人才能看见该行。不配置 `nametag` 时使用默认显示名称行；`lines: []` 则不显示头顶行。`render.offset` 设置底部行相对于玩家的位置，`render.lineSpacing` 设置相邻行间距。
 
 ## 文本格式
 
@@ -151,14 +151,13 @@ nametag:
 
 ## 占位符
 
-模板支持 `%player%`、下列占位符、命名条件，以及其他模组通过 Fabric Text Placeholder API 注册的占位符：
+模板支持 `%player%`、`%player:dimension%`（例如 `minecraft:overworld`）、下列占位符、命名条件，以及其他模组通过 Fabric Text Placeholder API 注册的占位符：
 
 | 占位符                    | 值                                           |
 | ------------------------- | -------------------------------------------- |
 | `%fancycrests:prefix%`    | 已装备前缀按配置的分隔符连接；没有前缀时为空 |
 | `%fancycrests:suffix%`    | 已装备后缀按配置的分隔符连接；没有后缀时为空 |
 | `%fancycrests:nickname%`  | 昵称；未设置时为当前档案名称                 |
-| `%fancycrests:belowname%` | 已解析的管理员第二行文本；没有匹配规则时为空 |
 
 可以在 YAML 中定义可复用的条件占位符：
 

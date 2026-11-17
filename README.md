@@ -9,7 +9,7 @@
 
 [简体中文](README.zh-CN.md) | English
 
-This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a rich customizable title experience without requiring anything on the client. It supports prefixes and suffixes with configurable limits and ordering, custom nicknames or preset selections, and a second line of text that administrators can configure flexibly.
+This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a rich customizable title experience without requiring anything on the client. It supports prefixes and suffixes with configurable limits and ordering, custom nicknames or preset selections, and up to 255 independently configurable nametag lines.
 
 > [!CAUTION]
 > Developed with assistance from **GPT-6-Astra**, **DeepSeek-V4.1-Flash-1017** and **GLM-5.3**.
@@ -19,9 +19,9 @@ This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a r
 
 - **Prefixes and suffixes**: Each player can equip multiple titles at once. They appear in the order equipped, and the limit for each slot can be configured.
 - **Nickname system**: Validates nickname length, allowed characters and reserved names. Permission nodes can be configured to bypass validation for specific players.
-- **Administrator-controlled second line**: Combine static text with built-in placeholders. Rules can match by priority and target conditions, and refresh at a configured game-tick interval.
-- **Player-controlled first line**: Reorder the `prefixes`, `name` and `suffixes` segments, and configure the separators between them.
-- **Rendered for vanilla clients**: Each target gets a pair of virtual `text_display` entities, optionally including a second-line entity. Data is sent through a client-side virtual team for each player; no real scoreboard teams are created or modified on the server.
+- **Configurable nametag lines**: Combine text, placeholders and named conditions, and set visibility and refresh intervals for each line.
+- **Display-name templates**: Arrange the `prefixes`, `name` and `suffixes` segments and configure their separators.
+- **Rendered for vanilla clients**: Visible nametag lines use virtual `text_display` entities. A client-side virtual team hides the vanilla name without changing real server scoreboard teams.
 - **Native GUI menu**: Players can browse, preview and equip titles directly in a vanilla container menu.
 - **Data persistence**: Uses SQLite with optimistic revision control. Player choices are retained across server restarts.
 - **Configuration hot reload**: Run `/fancycrests reload` to atomically replace the active configuration and revalidate online players.
@@ -73,7 +73,7 @@ Click the buttons at the top right of the menu to switch between the prefix, suf
 | `grant <player> <titleId>` | Add a local title ownership record |
 | `revoke <player> <titleId>` | Revoke a local title ownership record |
 | `inspect <player>` | Show the player's state, ownership and equipped titles |
-| `preview <player>` | Resolve the legacy and configured head lines without changing state |
+| `preview <player>` | Resolve the display name and configured nametag lines without changing state |
 | `reload` | Atomically reload the configuration |
 | `validate` | Validate the configuration file on disk without applying it |
 | `diagnose` | Show channel, permission backend, catalog and storage status |
@@ -98,7 +98,7 @@ Targets can be specified by UUID or exact online player name. Nicknames are not 
 | `fancycrests.admin.diagnose` | Operators |
 | `fancycrests.admin.nickname_reset` | Operators |
 
-By default, operators also have the custom permission nodes used by title definitions and second-line rule conditions within Fancy Crests. These permissions only apply within the mod; they are not written to LuckPerms or granted to other mods. A player's operator status is determined by the vanilla operator list, including lower-level operators and eligible singleplayer world owners.
+By default, operators also have the custom permission nodes used by title definitions and named conditions within Fancy Crests. These permissions only apply within the mod; they are not written to LuckPerms or granted to other mods. A player's operator status is determined by the vanilla operator list, including lower-level operators and eligible singleplayer world owners.
 
 Each node is evaluated in this order: explicit deny → explicit allow → operator access to mod nodes → the default listed above. A deny from any backend takes precedence over an allow or operator status. You can use the built-in `permissions.nodes` deny list or set a node to `false` in LuckPerms to disable a specific node for an operator. If an operator's external permission data is still loading, the system waits until it has loaded and any deny rules can be checked before granting access. When an online player's operator status changes, the mod revalidates their equipped titles and display state.
 
@@ -110,25 +110,25 @@ The nickname bypass node skips reserved-name checks and checks for conflicts wit
 
 | Configuration section | Purpose |
 | --- | --- |
-| `channels` | Independent switches: `headRender`, `chat`, `tabList`, `placeholdersExport`; optional `headRenderTemplate` / `chatTemplate` / `tabListTemplate` override the global first-line template for each channel (unset means inherit the global template; `[]` means the channel has no first line) |
+| `channels` | Independent switches: `headRender`, `chat`, `tabList`, `placeholdersExport`; optional `headRenderTemplate` / `chatTemplate` / `tabListTemplate` override the global display-name template for each channel (unset means inherit the global template; `[]` clears that channel's display name) |
 | `equipment` | Per-player `maxPrefixes` / `maxSuffixes` limits (0–10; `0` disables the slot) |
 | `nickname` | `maxLength` / `minLength` (1–64), `pattern`, `reservedNames`, `allowSet` |
 | `permissions.nodes` | Built-in backend: per-UUID `allow` / `deny` lists (supports wildcards ending in `.*`) |
 | `displayTemplate` | Ordered segments of type `prefixes` / `name` / `suffixes`; each can set `separator` and optional `separatorStyle` |
-| `secondLineRules` | `id`, `priority` (0–1000), `condition` (`dimension` / `permission`), `template`, `refreshTicks` (1–72000, default 20) |
+| `conditions` | Named conditions referenced as `%condition:name%` in text templates |
 | `nametag.lines` | Up to 255 independently configured head lines, ordered top to bottom |
-| `render` | `distanceBlocks` (8–128) and offsets for the first and second lines |
+| `render` | `distanceBlocks` (8–128), bottom-line `offset`, and non-negative `lineSpacing` |
 | `titles` | `id`, `slot` (`prefix`/`suffix`), `displayName`, `text` (`&` color codes), `permission`, `category`, `iconItem`, `sortOrder` (0–10000) |
 
 You can add a `presets` list to the `nickname` section to list selectable nicknames in the order they should appear in the menu, for example: `presets: ["&aExplorer", "&bBuilder"]`. Players with `fancycrests.menu` can choose a preset or reset their nickname from the menu even without the custom nickname permission. Presets still undergo nickname length, pattern, reserved-name and player-name checks. Setting `allowSet` to `false` disables both preset selection and custom input, but still allows players to reset their nickname.
 
 Titles use a name tag icon in the menu by default. To change it, set `iconItem` to a registered item ID, such as `minecraft:diamond`. Equipped titles have an enchantment glint in the menu, while unequipped ones do not, making them easy to distinguish.
 
-Numeric fields are checked strictly: `3.0` is accepted as the integer `3`, while `3.9`, `1e5` and values outside the allowed range produce an error with the exact path. If a `dimension` condition has no namespace, the vanilla namespace is added automatically (for example, `overworld` → `minecraft:overworld`). Nicknames also cannot begin or end with whitespace.
+Numeric fields are checked strictly: `3.0` is accepted as the integer `3`, while `3.9`, `1e5` and values outside the allowed range produce an error with the exact path. Nicknames also cannot begin or end with whitespace.
 
 Titles with a `permission` can only be equipped by players who own them locally or are allowed to use the corresponding node by the active permission backend.
 
-To replace the legacy two head lines, add `nametag.lines`. Each line has its own template, visibility through blocks, refresh period in server ticks and permission to be seen by its owner:
+Configure head text in `nametag.lines`. Each line has its own template, visibility through blocks, refresh period in server ticks and permission to be seen by its owner:
 
 ```yaml
 nametag:
@@ -143,7 +143,7 @@ nametag:
       selfVisible: false
 ```
 
-`%fancycrests:display%` in a head line is the assembled first-line template; `%fancycrests:belowname%` is the current matching legacy second-line rule. `seeThrough` and `selfVisible` default to `false`; `refreshTicks` defaults to 20. Each player's own-visibility preference defaults to on and is saved across restarts. Use the eye in the menu or `/fancycrests nametag on|off` to change it. A player sees their own line only when both their preference and that line's `selfVisible` are enabled. Omitting `nametag` preserves the existing two-line rendering; `lines: []` shows no custom head lines. The existing first and second line offsets determine vertical spacing.
+`%fancycrests:display%` in a nametag line is the assembled display-name template. `seeThrough` and `selfVisible` default to `false`; `refreshTicks` defaults to 20. Each player's own-visibility preference defaults to on and is saved across restarts. Use the eye in the menu or `/fancycrests nametag on|off` to change it. A player sees their own line only when both their preference and that line's `selfVisible` are enabled. Omitting `nametag` uses the default display-name line; `lines: []` shows no nametag lines. `render.offset` positions the bottom line relative to the player and `render.lineSpacing` sets the distance between adjacent lines.
 
 ## Text Formatting
 
@@ -151,14 +151,13 @@ Title text, nickname input, `separatorStyle` and static template text all suppor
 
 ## Placeholders
 
-Templates can use `%player%`, the placeholders below, named conditions, and placeholders registered by other mods through Fabric Text Placeholder API:
+Templates can use `%player%`, `%player:dimension%` (for example `minecraft:overworld`), the placeholders below, named conditions, and placeholders registered by other mods through Fabric Text Placeholder API:
 
 | Placeholder | Value |
 | --- | --- |
 | `%fancycrests:prefix%` | Equipped prefixes joined with the configured separator; empty when there are none |
 | `%fancycrests:suffix%` | Equipped suffixes joined with the configured separator; empty when there are none |
 | `%fancycrests:nickname%` | Nickname, or the current profile name if unset |
-| `%fancycrests:belowname%` | Resolved administrator second line; empty when no rule matches |
 
 Define reusable conditional placeholders in the YAML file:
 
