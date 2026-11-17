@@ -22,7 +22,8 @@ class ConfigYamlMigrationTest {
             assertTrue(service.loadOrCreate() is ConfigLoadResult.Success)
             val yaml = Files.readString(path)
             assertTrue(yaml.contains("channels:"))
-            assertTrue(yaml.contains("# 显示通道 / Display channels"))
+            assertTrue(yaml.contains("# Display channels"))
+            assertFalse(Regex("\\p{IsHan}").containsMatchIn(yaml), "generated config must be in English")
             assertTrue(yaml.contains("# nametag:"), "the optional nametag example must be visible")
             val parsed = ConfigYaml.parse(yaml).asJsonObject
             assertFalse(parsed.has("nametag"), "a commented example must not change the defaults")
@@ -68,7 +69,7 @@ class ConfigYamlMigrationTest {
         val annotated = ConfigYamlComments.annotate(yaml)
         assertEquals(ConfigYaml.parse(yaml), ConfigYaml.parse(annotated))
         assertTrue(annotated.contains("\n\n- id: second"))
-        assertTrue(annotated.contains("# 多行头顶文字 / Multi-line nametags"))
+        assertTrue(annotated.contains("# Multi-line nametags"))
     }
 
     @Test
