@@ -25,7 +25,7 @@ internal object ConfigYaml {
     fun parse(input: String): JsonElement {
         val options = LoaderOptions().apply {
             maxAliasesForCollections = 50
-            codePointLimit = 3_000_000
+            codePointLimit = Int.MAX_VALUE
             nestingDepthLimit = 100
         }
         val root = Yaml(options).compose(StringReader(input)) ?: return JsonNull.INSTANCE

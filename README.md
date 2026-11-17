@@ -9,7 +9,7 @@
 
 [简体中文](README.zh-CN.md) | English
 
-This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a rich customizable title experience without requiring anything on the client. It supports prefixes and suffixes with configurable limits and ordering, custom nicknames or preset selections, and up to 255 independently configurable nametag lines.
+This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a rich customizable title experience without requiring anything on the client. It supports prefixes and suffixes with configurable limits and ordering, custom nicknames or preset selections, and up to 2147483647 independently configurable nametag lines.
 
 > [!CAUTION]
 > Developed with assistance from **GPT-6-Astra**, **DeepSeek-V4.1-Flash-1017** and **GLM-5.3**.
@@ -116,7 +116,7 @@ The nickname bypass node skips reserved-name checks and checks for conflicts wit
 | `permissions.nodes` | Built-in backend: per-UUID `allow` / `deny` lists (supports wildcards ending in `.*`) |
 | `displayTemplate` | Ordered segments of type `prefixes` / `name` / `suffixes`; each can set `separator` and optional `separatorStyle` |
 | `conditions` | Named conditions referenced as `%condition:name%` in text templates |
-| `nametag.lines` | Up to 255 independently configured head lines, ordered top to bottom |
+| `nametag.lines` | Up to 2147483647 independently configured head lines, ordered top to bottom |
 | `render` | `distanceBlocks` (8–128), bottom-line `offset`, and non-negative `lineSpacing` |
 | `titles` | `id`, `slot` (`prefix`/`suffix`), `displayName`, `text` (`&` color codes), `permission`, `category`, `iconItem`, `sortOrder` (0–10000) |
 

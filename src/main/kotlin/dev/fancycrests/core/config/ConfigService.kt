@@ -631,7 +631,6 @@ class ConfigService(
         for (name in root.conditions.keys) visitCondition(name, emptySet())
 
         root.nametagLines.let { lines ->
-            if (lines.size > 255) errors += ConfigError("nametag.lines", "must contain at most 255 lines")
             for ((index, line) in lines.withIndex()) {
                 if (line.content.length > NametagLineConfig.MAX_TEMPLATE_LENGTH) {
                     errors += ConfigError("nametag.lines[$index].content", "must not exceed 1024 characters")

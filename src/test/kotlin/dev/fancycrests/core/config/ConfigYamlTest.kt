@@ -87,4 +87,10 @@ class ConfigYamlTest {
         assertFailsWith<IllegalArgumentException> { ConfigYaml.parse("a: &a [*a]") }
     }
 
+    @Test
+    fun `configuration text can exceed the previous parser size limit`() {
+        val yaml = "#" + "x".repeat(3_000_000) + "\nnametag: {lines: []}\n"
+        assertTrue(ConfigYaml.parse(yaml).asJsonObject.has("nametag"))
+    }
+
 }

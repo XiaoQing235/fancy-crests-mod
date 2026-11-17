@@ -103,7 +103,7 @@ class NametagLinesTest {
     }
 
     @Test
-    fun `configuration allows at most 255 independently configured lines`() {
+    fun `configuration accepts more than 255 independently configured lines`() {
         val service = ConfigService(Path.of("unused.yaml"), Executor { it.run() })
         try {
             fun load(count: Int) = service.parseConfig(ConfigYaml.parse(
@@ -111,7 +111,8 @@ class NametagLinesTest {
                     "    - {content: 'line', refreshTicks: 20}\n".repeat(count),
             ).asJsonObject)
             assertTrue(service.validate(load(255)).none { it.path == "nametag.lines" })
-            assertTrue(service.validate(load(256)).any { it.path == "nametag.lines" })
+            assertTrue(service.validate(load(256)).none { it.path == "nametag.lines" })
+            assertTrue(service.validate(load(1024)).none { it.path == "nametag.lines" })
         } finally { service.stop() }
     }
 }

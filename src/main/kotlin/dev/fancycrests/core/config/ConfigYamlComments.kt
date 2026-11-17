@@ -53,7 +53,7 @@ internal object ConfigYamlComments {
         """.trimIndent(),
         "nametag" to """
             # Multi-line nametags
-            # Lines are ordered top to bottom, up to 255; content accepts colours, placeholders and conditions.
+            # Lines are ordered top to bottom, up to 2147483647; content accepts colours, placeholders and conditions.
             # seeThrough controls visibility through blocks; refreshTicks is 1-72000, default 20.
             # selfVisible permits self-view; players can also use the menu or /fancycrests nametag on|off.
         """.trimIndent(),

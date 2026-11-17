@@ -9,7 +9,7 @@
 
 简体中文 | [English](README.md)
 
-这是一个面向服务端的 [Fabric](https://fabricmc.net/) 模组，客户端无需安装任何内容。它能为玩家提供丰富的自定义称号体验：支持限制数量并自由排序的前后缀、可自定义或从预设挑选的昵称，以及由管理员灵活配置的最多 255 行头顶文本。
+这是一个面向服务端的 [Fabric](https://fabricmc.net/) 模组，客户端无需安装任何内容。它能为玩家提供丰富的自定义称号体验：支持限制数量并自由排序的前后缀、可自定义或从预设挑选的昵称，以及由管理员灵活配置的最多 2147483647 行头顶文本。
 
 > [!CAUTION]
 > 本项目在 **GPT-6-Astra**、**DeepSeek-V4.1-Flash-1017** 和 **GLM-5.3** 的协助下完成开发。
@@ -116,7 +116,7 @@
 | `permissions.nodes` | 内置后端：按 UUID 设置 `allow` / `deny` 列表（支持以 `.*` 结尾的通配符） |
 | `displayTemplate` | 按顺序排列的片段，类型为 `prefixes` / `name` / `suffixes`；每段可设 `separator` 和可选的 `separatorStyle` |
 | `conditions`        | 可在文本模板中通过 `%condition:name%` 引用的命名条件 |
-| `nametag.lines`     | 从上到下排列的头顶文字，最多 255 行；每行单独配置 |
+| `nametag.lines`     | 从上到下排列的头顶文字，最多 2147483647 行；每行单独配置 |
 | `render`            | `distanceBlocks`（8–128）、底部行的 `offset` 和非负的 `lineSpacing` |
 | `titles`            | `id`、`slot`（`prefix`/`suffix`）、`displayName`、`text`（`&` 颜色代码）、`permission`、`category`、`iconItem`、`sortOrder`（0–10000） |
 
