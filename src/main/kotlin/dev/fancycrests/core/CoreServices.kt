@@ -5,7 +5,6 @@ import dev.fancycrests.api.PlayerTitleState
 import dev.fancycrests.core.catalog.CatalogReplaceResult
 import dev.fancycrests.core.catalog.CatalogService
 import dev.fancycrests.core.config.ConfigLoadResult
-import dev.fancycrests.core.config.ConfigMigration
 import dev.fancycrests.core.config.ConfigService
 import dev.fancycrests.core.config.FancyCrestsConfig
 import dev.fancycrests.core.event.TitleEventBus
@@ -137,7 +136,7 @@ class CoreServices(
         val mainExecutor = java.util.concurrent.Executor { runnable -> adapter.execute(runnable) }
 
         // ---- configuration -------------------------------------------
-        val modDir = ConfigMigration.migrate(configDir)
+        val modDir = configDir.resolve("FancyCrests")
         configService = ConfigService(modDir.resolve("config.yaml"), mainExecutor)
         when (val result = configService.loadOrCreate()) {
             is ConfigLoadResult.Success ->

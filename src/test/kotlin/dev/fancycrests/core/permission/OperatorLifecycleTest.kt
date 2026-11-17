@@ -32,7 +32,8 @@ class OperatorLifecycleTest {
     private lateinit var core: CoreServices
 
     private fun start() {
-        Files.writeString(directory.resolve("fancycrests.json"), config("example.title.vip"))
+        Files.createDirectories(directory.resolve("FancyCrests"))
+        Files.writeString(directory.resolve("FancyCrests/config.yaml"), config("example.title.vip"))
         core = CoreServices(directory, "test")
         core.start(adapter)
     }
@@ -43,12 +44,10 @@ class OperatorLifecycleTest {
     }
 
     private fun config(titlePermission: String) = """
-        {
-          "channels": {"headRender": false, "chat": false, "tabList": false},
-          "firstLineTemplate": [{"type": "name"}],
-          "titles": [{"id": "vip", "slot": "prefix", "displayName": "VIP", "text": "VIP", "permission": "$titlePermission"}],
-          "secondLineRules": [{"id": "staff", "priority": 10, "condition": {"permission": "example.rule.staff"}, "template": "STAFF"}]
-        }
+        channels: {headRender: false, chat: false, tabList: false}
+        firstLineTemplate: [{type: name}]
+        titles: [{id: vip, slot: prefix, displayName: VIP, text: VIP, permission: "$titlePermission"}]
+        secondLineRules: [{id: staff, priority: 10, condition: {permission: example.rule.staff}, template: STAFF}]
     """.trimIndent()
 
     private fun <T> await(start: ((T) -> Unit) -> Unit): T {

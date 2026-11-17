@@ -108,8 +108,6 @@ The nickname bypass node skips reserved-name checks and checks for conflicts wit
 
 `config/FancyCrests/config.yaml` is strictly validated when loaded, and problems are reported with their exact configuration paths. Unknown or misspelled fields are errors. If a reload fails, the previous configuration remains active. If startup loading fails, the most recent valid copy (`config.yaml.last-good`) is used; if neither file is usable, protection mode prevents saved title choices from being changed. Fix the file and restart or use `/fancycrests reload`.
 
-On the first start after upgrading, the previous JSON configuration, its last-good copy and the SQLite database are moved into `config/FancyCrests`, with JSON converted to YAML. Existing files at both the old and new locations prevent migration so neither copy is overwritten. Stop the server and resolve the conflict before starting again.
-
 | Configuration section | Purpose |
 | --- | --- |
 | `channels` | Independent switches: `headRender`, `chat`, `tabList`, `placeholdersExport`; optional `headRenderTemplate` / `chatTemplate` / `tabListTemplate` override the global first-line template for each channel (unset means inherit the global template; `[]` means the channel has no first line) |

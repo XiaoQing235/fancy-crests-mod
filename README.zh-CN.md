@@ -108,8 +108,6 @@
 
 加载 `config/FancyCrests/config.yaml` 时会严格校验并报告问题的具体配置路径，未知或拼写错误的字段均视为错误。重载失败时保留当前配置；启动加载失败时使用最近一次有效副本 `config.yaml.last-good`；两者均不可用时进入保护模式，避免更改玩家已保存的称号。修复配置后重启或执行 `/fancycrests reload`。
 
-升级后首次启动时，原 JSON 配置、最近有效副本和 SQLite 数据库会迁入 `config/FancyCrests`，JSON 会转换为 YAML。若新旧位置同时存在同名数据，迁移会停止并保留两边内容；请停止服务器并处理冲突后再启动。
-
 | 配置区段            | 用途                                                         |
 | ------------------- | ------------------------------------------------------------ |
 | `channels`          | 独立开关：`headRender`、`chat`、`tabList`、`placeholdersExport`；可选的 `headRenderTemplate` / `chatTemplate` / `tabListTemplate` 可为各通道覆盖全局第一行模板（未设置表示继承全局模板；`[]` 表示该通道不显示第一行） |
