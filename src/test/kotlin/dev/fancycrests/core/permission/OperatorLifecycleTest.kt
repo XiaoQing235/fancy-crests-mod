@@ -47,7 +47,10 @@ class OperatorLifecycleTest {
         channels: {headRender: false, chat: false, tabList: false}
         displayTemplate: [{type: name}]
         titles: [{id: vip, slot: prefix, displayName: VIP, text: VIP, permission: "$titlePermission"}]
-        secondLineRules: [{id: staff, priority: 10, condition: {permission: example.rule.staff}, template: STAFF}]
+        conditions:
+          staff: {conditions: ["permission:example.rule.staff"], true: STAFF, false: ""}
+        nametag:
+          lines: [{content: "%condition:staff%"}]
     """.trimIndent()
 
     private fun <T> await(start: ((T) -> Unit) -> Unit): T {
@@ -71,11 +74,11 @@ class OperatorLifecycleTest {
     }
 
     @Test
-    fun `operator changes republish rules and revoke only equipment without ownership`() {
+    fun `operator changes republish conditions and revoke only equipment without ownership`() {
         start()
         val equipped = await<SelectionResult> { core.selectionService.equip(uuid, TitleId("vip"), "test", callback = it) }
         assertTrue(equipped is SelectionResult.Success)
-        assertEquals("STAFF", core.snapshotPublisher.latestView(uuid)?.snapshot?.secondLine?.string)
+        assertEquals("STAFF", core.snapshotPublisher.latestView(uuid)?.snapshot?.headLines?.single()?.text?.string)
 
         val rechecked = CountDownLatch(1)
         core.eventBus.addPostListener { if (it.uuid == uuid && it.type == TitleOperationType.RECHECK) rechecked.countDown() }
@@ -83,7 +86,7 @@ class OperatorLifecycleTest {
         core.onOperatorChanged(uuid)
         assertTrue(rechecked.await(10, TimeUnit.SECONDS), "revocation should persist and publish")
         assertEquals(emptyList(), core.selectionService.stateOf(uuid).prefixes)
-        assertEquals(null, core.snapshotPublisher.latestView(uuid)?.snapshot?.secondLine)
+        assertEquals("", core.snapshotPublisher.latestView(uuid)?.snapshot?.headLines?.single()?.text?.string)
 
         val grant = await<SelectionResult> { core.selectionService.grant(uuid, TitleId("vip"), "local", "test", it) }
         assertTrue(grant is SelectionResult.Success)
@@ -94,13 +97,13 @@ class OperatorLifecycleTest {
     }
 
     @Test
-    fun `operator gain refreshes a permission gated static second line`() {
+    fun `operator gain refreshes a permission gated line`() {
         start()
         adapter.operators = emptyMap()
         core.onOperatorChanged(uuid)
-        assertEquals(null, core.snapshotPublisher.latestView(uuid)?.snapshot?.secondLine)
+        assertEquals("", core.snapshotPublisher.latestView(uuid)?.snapshot?.headLines?.single()?.text?.string)
         adapter.operators = mapOf(uuid to 0)
         core.onOperatorChanged(uuid)
-        assertEquals("STAFF", core.snapshotPublisher.latestView(uuid)?.snapshot?.secondLine?.string)
+        assertEquals("STAFF", core.snapshotPublisher.latestView(uuid)?.snapshot?.headLines?.single()?.text?.string)
     }
 }

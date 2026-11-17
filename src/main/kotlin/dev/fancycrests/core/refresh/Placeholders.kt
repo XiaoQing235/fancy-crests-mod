@@ -41,20 +41,16 @@ class PlaceholderServiceImpl : PlaceholderService {
 }
 
 /**
- * Registers the four built-in resolvers ([StandardPlaceholders]) into
+ * Registers the built-in resolvers ([StandardPlaceholders]) into
  * [service]. All resolvers read exclusively from immutable published state:
  *  - `%fancycrests:prefix%` / `%fancycrests:suffix%`: the equipped titles in
  *    equip order, joined with the separator configured for the matching
- *    first-line template segment (null when nothing is equipped);
+ *    display-name template segment (null when nothing is equipped);
  *  - `%fancycrests:nickname%`: the nickname, else the current profile name
- *    captured in the published view (null when neither is known);
- *  - `%fancycrests:belowname%`: the last published second line (null while
- *    none exists); returns null while that very line is being resolved to
- *    break the refresh cycle.
+ *    captured in the published view (null when neither is known).
  */
 fun registerStandardPlaceholders(
     service: PlaceholderService,
-    engine: TemplateEngine,
     stateOf: (UUID) -> PlayerTitleState,
     viewOf: (UUID) -> PublishedPlayerView?,
     catalogOf: () -> CatalogService,
@@ -105,13 +101,6 @@ fun registerStandardPlaceholders(
             stateOf(request.target).nickname?.let { return LegacyTextParser.parse(it) }
             viewOf(request.target)?.profileName?.let { return LegacyTextParser.parse(it) }
             return null
-        }
-    })
-    service.register(StandardPlaceholders.BELOWNAME, object : PlaceholderResolver {
-        override fun resolve(key: PlaceholderKey, request: PlaceholderRequest): Component? {
-            // Cycle guard: never read (and thereby grow) the line being resolved.
-            if (engine.isSecondLineResolving(request.target)) return null
-            return viewOf(request.target)?.snapshot?.secondLine?.copy()
         }
     })
 }

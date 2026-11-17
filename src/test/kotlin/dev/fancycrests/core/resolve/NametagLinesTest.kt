@@ -5,7 +5,7 @@ import dev.fancycrests.core.catalog.CatalogService
 import dev.fancycrests.core.config.ConfigService
 import dev.fancycrests.core.config.ConfigYaml
 import dev.fancycrests.core.config.NametagLineConfig
-import dev.fancycrests.core.config.SecondLineRuleConfig
+import dev.fancycrests.core.config.NamedConditionConfig
 import dev.fancycrests.core.permission.PermissionManager
 import dev.fancycrests.core.refresh.PlaceholderServiceImpl
 import dev.fancycrests.core.refresh.TemplateEngine
@@ -22,20 +22,19 @@ import net.minecraft.network.chat.Component
 
 class NametagLinesTest {
     @Test
-    fun `configured line can reuse current legacy display and belowname`() {
+    fun `configured line combines display name and named condition`() {
         val uuid = UUID.randomUUID()
         val adapter = TestFixtures.FakeAdapter()
         val config = TestFixtures.config().copy(
-            secondLineRules = listOf(SecondLineRuleConfig("below", 1, null, "now")),
-            nametagLines = listOf(NametagLineConfig("%fancycrests:display%/%fancycrests:belowname%", false, 20, true)),
+            conditions = mapOf("status" to NamedConditionConfig(listOf("1=1"), false, "now", "")),
+            nametagLines = listOf(NametagLineConfig("%fancycrests:display%/%condition:status%", false, 20, true)),
         )
         val resolver = SnapshotResolver(
-            CatalogService(config.toTitleDefinitions()), PermissionManager(adapter, emptyList()),
-            { config }, TemplateEngine(PlaceholderServiceImpl()),
+            CatalogService(config.toTitleDefinitions()), { config }, TemplateEngine(PlaceholderServiceImpl(), conditions = { config.conditions }),
         )
         val state = dev.fancycrests.api.PlayerTitleState(uuid, emptyList(), emptyList(), null, 0)
-        val display = resolver.resolveFor(null, state, "TestPlayer", null, includeHeadLines = true)
-        assertEquals("TestPlayer/now", display.headLines!!.single().text.string)
+        val display = resolver.resolveFor(null, state, "TestPlayer", includeHeadLines = true)
+        assertEquals("TestPlayer/now", display.headLines.single().text.string)
     }
 
     @Test
@@ -63,20 +62,20 @@ class NametagLinesTest {
         )
         var value = "first"
         val engine = TemplateEngine(PlaceholderServiceImpl(), external = { _, _ -> Component.literal(value) })
-        val resolver = SnapshotResolver(CatalogService(config.toTitleDefinitions()), PermissionManager(adapter, emptyList()), { config }, engine)
+        val resolver = SnapshotResolver(CatalogService(config.toTitleDefinitions()), { config }, engine)
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         val state = dev.fancycrests.api.PlayerTitleState(uuid, emptyList(), emptyList(), null, 0)
-        val scheduler = RefreshScheduler(adapter, { config }, resolver, { state }, publisher)
+        val scheduler = RefreshScheduler(adapter, { config }, { state }, publisher)
         try {
             publisher.publish(state)
             scheduler.rebuild()
             value = "second"
             adapter.tick = 5
             adapter.handler()
-            assertEquals(listOf("second", "first"), publisher.latestView(uuid)!!.snapshot!!.headLines!!.map { it.text.string })
+            assertEquals(listOf("second", "first"), publisher.latestView(uuid)!!.snapshot!!.headLines.map { it.text.string })
             adapter.tick = 20
             adapter.handler()
-            assertEquals(listOf("second", "second"), publisher.latestView(uuid)!!.snapshot!!.headLines!!.map { it.text.string })
+            assertEquals(listOf("second", "second"), publisher.latestView(uuid)!!.snapshot!!.headLines.map { it.text.string })
         } finally { scheduler.stop() }
     }
 
@@ -90,11 +89,11 @@ class NametagLinesTest {
         ))
         var value = "first"
         val engine = TemplateEngine(PlaceholderServiceImpl(), external = { token, _ -> Component.literal("$token:$value") })
-        val resolver = SnapshotResolver(CatalogService(config.toTitleDefinitions()), PermissionManager(adapter, emptyList()), { config }, engine)
+        val resolver = SnapshotResolver(CatalogService(config.toTitleDefinitions()), { config }, engine)
         val state = dev.fancycrests.api.PlayerTitleState(uuid, emptyList(), emptyList(), null, 0)
-        val initial = resolver.resolveFor(null, state, "TestPlayer", null, includeHeadLines = true).headLines!!
+        val initial = resolver.resolveFor(null, state, "TestPlayer", includeHeadLines = true).headLines
         value = "second"
-        val updated = resolver.resolveFor(null, state, "TestPlayer", null, true, initial, setOf(0)).headLines!!
+        val updated = resolver.resolveFor(null, state, "TestPlayer", true, initial, setOf(0)).headLines
         assertEquals("example:a:second", updated[0].text.string)
         assertEquals("example:b:first", updated[1].text.string)
         assertTrue(updated[0].seeThrough)

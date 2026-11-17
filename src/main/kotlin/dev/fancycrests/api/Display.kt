@@ -6,20 +6,17 @@ import net.minecraft.network.chat.Component
 /**
  * Immutable, observer-independent display snapshot for one target player.
  * Produced by core resolution; consumed by the head renderer and exporters.
- * The two lines stay structured Components end to end.
+ * Text stays structured as Components end to end.
  */
 data class DisplaySnapshot(
     val target: UUID,
-    val firstLine: Component,
-    /** Null means no second line (no placeholder entity is kept for it). */
-    val secondLine: Component?,
-    val matchedSecondLineRuleId: String?,
+    val displayName: Component,
     /** Monotonic snapshot version for this target. */
     val version: Long,
     /** Server tick at which this snapshot was resolved. */
     val resolvedAtTick: Long,
-    /** Null retains the legacy two-line display; otherwise lines are top to bottom. */
-    val headLines: List<HeadLine>? = null,
+    /** Configured lines, ordered top to bottom. */
+    val headLines: List<HeadLine>,
     /** Player's preference, additionally restricted by each line's selfVisible setting. */
     val showOwnNametag: Boolean = true,
 )
@@ -69,6 +66,10 @@ data class RenderOffset(val x: Double, val y: Double, val z: Double) {
 /** Immutable render settings; independent of text rule matching. */
 data class RenderSettings(
     val renderDistance: RenderDistance,
-    val firstLineOffset: RenderOffset,
-    val secondLineOffset: RenderOffset,
-)
+    val offset: RenderOffset,
+    val lineSpacing: Double,
+) {
+    init {
+        require(lineSpacing.isFinite() && lineSpacing >= 0.0) { "line spacing must be finite and non-negative" }
+    }
+}

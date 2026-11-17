@@ -108,11 +108,10 @@ object TestFixtures {
             TemplateSegment(TemplateSegmentType.NAME, "", null),
             TemplateSegment(TemplateSegmentType.SUFFIXES, " ", null),
         ),
-        secondLineRules = emptyList(),
         render = RenderConfig(
             distanceBlocks = 48.0,
-            firstLineOffset = OffsetConfig(0.0, 0.4, 0.0),
-            secondLineOffset = OffsetConfig(0.0, 0.15, 0.0),
+            offset = OffsetConfig(0.0, 0.4, 0.0),
+            lineSpacing = 0.25,
         ),
         titles = titles,
     )

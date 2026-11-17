@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 
 /**
  * Audit #10 regression: nicknames may carry legacy colour codes; the name
- * segment of the first line must parse them (a "&6Bob" nickname renders as
+ * segment of the display name must parse them (a "&6Bob" nickname renders as
  * golden "Bob"), while code-free profile names keep the identical literal
  * component.
  */
@@ -28,7 +28,7 @@ class SnapshotResolverNicknameCodesTest {
         displayTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
     )
 
-    /** Extracts the single name component out of a NAME-only first line. */
+    /** Extracts the single name component out of a NAME-only display name. */
     private fun nameComponentOf(line: net.minecraft.network.chat.Component) =
         line.siblings.single().siblings.single()
 
@@ -37,12 +37,12 @@ class SnapshotResolverNicknameCodesTest {
         val config = nameOnlyConfig()
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter)
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl()))
 
         val state = PlayerTitleState(uuid, emptyList(), emptyList(), "&6Bob", 0)
-        val resolved = resolver.resolve(state, "Bob", "minecraft:overworld")
+        val resolved = resolver.resolve(state, "Bob")
 
-        assertEquals(LegacyTextParser.parse("&6Bob"), nameComponentOf(resolved.firstLine))
+        assertEquals(LegacyTextParser.parse("&6Bob"), nameComponentOf(resolved.displayName))
     }
 
     @Test
@@ -50,11 +50,11 @@ class SnapshotResolverNicknameCodesTest {
         val config = nameOnlyConfig()
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter)
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl()))
 
         val state = PlayerTitleState(uuid, emptyList(), emptyList(), null, 0)
-        val resolved = resolver.resolve(state, "Bob", "minecraft:overworld")
+        val resolved = resolver.resolve(state, "Bob")
 
-        assertEquals(LegacyTextParser.parse("Bob"), nameComponentOf(resolved.firstLine))
+        assertEquals(LegacyTextParser.parse("Bob"), nameComponentOf(resolved.displayName))
     }
 }

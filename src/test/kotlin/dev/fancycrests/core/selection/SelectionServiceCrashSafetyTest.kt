@@ -57,7 +57,7 @@ class SelectionServiceCrashSafetyTest {
         val backends = listOfNotNull(builtIn, flaky)
         val permissions = PermissionManager(adapter, backends)
         val engine = TemplateEngine(PlaceholderServiceImpl())
-        val resolver = SnapshotResolver(catalog, permissions, { config }, engine)
+        val resolver = SnapshotResolver(catalog, { config }, engine)
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         val eventBus = TitleEventBus(TestFixtures.directExecutor)
         storage = SqliteStorage(null, TestFixtures.directExecutor)

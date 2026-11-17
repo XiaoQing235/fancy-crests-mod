@@ -129,16 +129,17 @@ class FancyCrestsPublicApi(
             try {
                 val state = core.selectionService.stateOf(uuid)
                 val profileName = core.serverAdapter.profileName(uuid) ?: "Unknown"
-                val dimensionKey = core.serverAdapter.dimensionKey(uuid)
-                val resolved = core.snapshotResolver.resolve(state, profileName, dimensionKey)
+                val resolved = core.snapshotResolver.resolveFor(
+                    core.configService.current.channels.headRenderTemplate, state, profileName, includeHeadLines = true,
+                )
                 future.complete(
                     DisplaySnapshot(
                         target = uuid,
-                        firstLine = resolved.firstLine,
-                        secondLine = resolved.secondLine,
-                        matchedSecondLineRuleId = resolved.matchedRuleId,
+                        displayName = resolved.displayName,
                         version = state.revision,
                         resolvedAtTick = core.serverAdapter.currentTick(),
+                        headLines = resolved.headLines,
+                        showOwnNametag = core.ownNametagVisible(uuid),
                     ),
                 )
             } catch (t: Throwable) {

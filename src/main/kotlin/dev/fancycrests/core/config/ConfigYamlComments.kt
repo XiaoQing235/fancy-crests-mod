@@ -14,7 +14,7 @@ internal object ConfigYamlComments {
             # Display channels
             # Enable overhead names, chat, tab list and placeholder exports independently.
             # Optional overrides: headRenderTemplate, chatTemplate and tabListTemplate.
-            # Optional per-channel templates inherit displayTemplate when omitted; [] disables the line.
+            # Optional per-channel templates inherit displayTemplate when omitted; [] clears the name.
         """.trimIndent(),
         "equipment" to """
             # Equipment limits
@@ -35,19 +35,15 @@ internal object ConfigYamlComments {
             #       deny: ["fancycrests.nickname.bypass"]
         """.trimIndent(),
         "displayTemplate" to """
-            # First-line template
+            # Display-name template
             # Combine prefixes, name and suffixes in order; separator joins the pieces.
             # separatorStyle is optional and accepts & colour codes.
-        """.trimIndent(),
-        "secondLineRules" to """
-            # Legacy second-line rules
-            # The highest-priority rule matching its dimension and permission is selected.
-            # template accepts colour codes and placeholders; refreshTicks controls refreshes.
         """.trimIndent(),
         "conditions" to """
             # Named conditions
             # Reference with %condition:name%; type is AND or OR, defaulting to AND.
             # Operators: =, ==, !=, <, <=, >, >= and permission:node; conditions may be nested.
+            # Built-in player values include %player% and %player:dimension%.
             # Example entry (replace {} with a mapping before adding it):
             #   staff:
             #     conditions: ["permission:example.staff"]
@@ -62,9 +58,9 @@ internal object ConfigYamlComments {
             # selfVisible permits self-view; players can also use the menu or /fancycrests nametag on|off.
         """.trimIndent(),
         "render" to """
-            # Render distance and offsets
-            # distanceBlocks is 8-128; offsets are relative to the player, with positive Y upwards.
-            # Multi-line spacing comes from the difference between the two Y offsets.
+            # Render distance and line placement
+            # distanceBlocks is 8-128; offset positions the bottom line relative to the player.
+            # Positive Y is upwards; lineSpacing is the vertical distance between adjacent lines.
         """.trimIndent(),
         "titles" to """
             # Title definitions
@@ -80,16 +76,6 @@ internal object ConfigYamlComments {
         """.trimIndent(),
     )
 
-    private val nametagExample = """
-        # Optional: add this nametag section to replace the legacy two-line display.
-        # nametag:
-        #   lines:
-        #     - content: "%fancycrests:display%"
-        #       seeThrough: false
-        #       refreshTicks: 20
-        #       selfVisible: true
-    """.trimIndent()
-
     private val rootKey = Regex("^([A-Za-z][A-Za-z0-9_-]*):(?:\\s.*|$)")
 
     /** Input is a generated YAML document, or an existing document with no comments. */
@@ -97,24 +83,18 @@ internal object ConfigYamlComments {
         val out = StringBuilder(introduction).append('\n')
         var section = ""
         var listHasEntry = false
-        var hasNametag = false
         for (line in yaml.lineSequence()) {
             val match = rootKey.find(line)
             if (match != null) {
                 section = match.groupValues[1]
                 listHasEntry = false
-                if (section == "nametag") hasNametag = true
                 sections[section]?.let { out.append('\n').append(it).append('\n') }
             }
-            if ((section == "titles" || section == "secondLineRules") && line.startsWith("- id:")) {
+            if (section == "titles" && line.startsWith("- id:")) {
                 if (listHasEntry) out.append('\n')
                 listHasEntry = true
             }
             out.append(line).append('\n')
-        }
-        if (!hasNametag) {
-            out.append('\n').append(sections.getValue("nametag")).append('\n')
-            out.append(nametagExample).append('\n')
         }
         return out.toString().trimEnd() + "\n"
     }

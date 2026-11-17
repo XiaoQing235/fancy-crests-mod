@@ -12,7 +12,7 @@ value class TitleId(val value: String) {
     override fun toString(): String = value
 }
 
-/** Slot a title occupies in the first-line template. */
+/** Slot a title occupies in the display-name template. */
 enum class TitleSlot { PREFIX, SUFFIX }
 
 /**

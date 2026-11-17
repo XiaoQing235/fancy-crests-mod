@@ -36,7 +36,7 @@ class NicknamePresetSelectionTest {
     private fun create() {
         val catalog = CatalogService(config.toTitleDefinitions())
         permissions = PermissionManager(adapter, listOf(backend))
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl()))
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         events = TitleEventBus(TestFixtures.directExecutor)
         storage = SqliteStorage(null, TestFixtures.directExecutor)

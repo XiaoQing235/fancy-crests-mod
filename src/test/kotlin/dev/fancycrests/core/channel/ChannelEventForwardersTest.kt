@@ -35,7 +35,6 @@ class ChannelEventForwardersTest {
         val config = TestFixtures.config()
         val resolver = SnapshotResolver(
             CatalogService(config.toTitleDefinitions()),
-            PermissionManager(adapter),
             { config },
             TemplateEngine(PlaceholderServiceImpl()),
         )

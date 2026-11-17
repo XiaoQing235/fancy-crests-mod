@@ -23,9 +23,9 @@ class ConfigYamlTest {
             assertTrue(yaml.contains("channels:"))
             assertTrue(yaml.contains("# Display channels"))
             assertFalse(Regex("\\p{IsHan}").containsMatchIn(yaml), "generated config must be in English")
-            assertTrue(yaml.contains("# nametag:"), "the optional nametag example must be visible")
+            assertTrue(yaml.contains("# Multi-line nametags"))
             val parsed = ConfigYaml.parse(yaml).asJsonObject
-            assertFalse(parsed.has("nametag"), "a commented example must not change the defaults")
+            assertTrue(parsed.has("nametag"), "defaults must contain the active nametag lines")
             assertTrue(parsed.getAsJsonObject("conditions").isEmpty)
             val before = service.current
             assertTrue(service.loadOrCreate() is ConfigLoadResult.Success)
@@ -35,6 +35,7 @@ class ConfigYamlTest {
             assertEquals(before.nickname.pattern.pattern(), after.nickname.pattern.pattern())
             assertEquals(before.displayTemplate, after.displayTemplate)
             assertEquals(before.render, after.render)
+            assertEquals(before.nametagLines, after.nametagLines)
             assertEquals(before.titles, after.titles)
         } finally {
             service.stop()

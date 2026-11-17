@@ -88,7 +88,7 @@ class ChannelTemplateChannelsTest {
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter)
         var current = config
-        resolver = SnapshotResolver(catalog, permissions, { current }, TemplateEngine(PlaceholderServiceImpl()))
+        resolver = SnapshotResolver(catalog, { current }, TemplateEngine(PlaceholderServiceImpl()))
         publisher = SnapshotPublisher(resolver, adapter, { current }, { channel })
         manager = ChannelManager(
             adapter = adapter,
@@ -112,7 +112,7 @@ class ChannelTemplateChannelsTest {
     }
 
     // ------------------------------------------------------------------
-    // Chat channel: freshChatFirstLine three states
+    // Chat channel: freshChatDisplayName three states
     // ------------------------------------------------------------------
 
     @Test
@@ -120,7 +120,7 @@ class ChannelTemplateChannelsTest {
         create(configWith())
         states[alice] = equipped()
         manager.apply(configWith())
-        assertEquals("[p] Alice[s]", manager.freshChatFirstLine(alice)?.string)
+        assertEquals("[p] Alice[s]", manager.freshChatDisplayName(alice)?.string)
     }
 
     @Test
@@ -128,7 +128,7 @@ class ChannelTemplateChannelsTest {
         create(configWith(chat = emptyList()))
         states[alice] = equipped()
         manager.apply(configWith(chat = emptyList()))
-        assertNull(manager.freshChatFirstLine(alice), "empty chat template means no decoration")
+        assertNull(manager.freshChatDisplayName(alice), "empty chat template means no decoration")
     }
 
     @Test
@@ -136,7 +136,7 @@ class ChannelTemplateChannelsTest {
         create(configWith(chat = nameSuffixOverride))
         states[alice] = equipped()
         manager.apply(configWith(chat = nameSuffixOverride))
-        assertEquals("Alice ~ [s]", manager.freshChatFirstLine(alice)?.string)
+        assertEquals("Alice ~ [s]", manager.freshChatDisplayName(alice)?.string)
     }
 
     // ------------------------------------------------------------------
@@ -168,7 +168,7 @@ class ChannelTemplateChannelsTest {
         val emptied = withTab.copy(channels = withTab.channels.copy(tabListTemplate = emptyList()))
         hotReloadTo(emptied)
         manager.apply(emptied)
-        assertNull(manager.freshTabFirstLine(alice))
+        assertNull(manager.freshTabDisplayName(alice))
         assertEquals(null, adapter.tabBroadcasts.single().second, "empty template must restore the vanilla tab name")
     }
 
@@ -191,23 +191,23 @@ class ChannelTemplateChannelsTest {
     fun `head publish falls back to the global template when headRenderTemplate is null`() {
         create(configWith())
         publisher.publish(equipped())
-        assertEquals("[p] Alice[s]", channel.snapshots.single().firstLine.string)
+        assertEquals("[p] Alice[s]", channel.snapshots.single().displayName.string)
     }
 
     @Test
-    fun `head publish carries an empty first line when headRenderTemplate is configured empty`() {
+    fun `head publish carries an empty display name when headRenderTemplate is configured empty`() {
         create(configWith(head = emptyList()))
         publisher.publish(equipped())
         val snapshot = channel.snapshots.single()
-        assertEquals("", snapshot.firstLine.string, "empty template = empty first-line component")
-        assertTrue(snapshot.firstLine.siblings.isEmpty())
+        assertEquals("", snapshot.displayName.string, "empty template = empty display-name component")
+        assertTrue(snapshot.displayName.siblings.isEmpty())
     }
 
     @Test
     fun `head publish uses the override template when configured`() {
         create(configWith(head = nameSuffixOverride))
         publisher.publish(equipped())
-        assertEquals("Alice ~ [s]", channel.snapshots.single().firstLine.string)
+        assertEquals("Alice ~ [s]", channel.snapshots.single().displayName.string)
     }
 
     // ------------------------------------------------------------------
@@ -231,7 +231,7 @@ class ChannelTemplateChannelsTest {
         // apply() on an already-enabled channel re-applies to everyone
         // (audit #6b), now resolving with the new template.
         assertEquals("Alice ~ [s]", adapter.tabBroadcasts.last().second?.string)
-        assertEquals("Alice ~ [s]", manager.freshTabFirstLine(alice)?.string)
+        assertEquals("Alice ~ [s]", manager.freshTabDisplayName(alice)?.string)
     }
 
     @Test
@@ -239,11 +239,11 @@ class ChannelTemplateChannelsTest {
         create(configWith())
         states[alice] = equipped()
         publisher.publishIfChanged(equipped())
-        assertEquals("[p] Alice[s]", channel.snapshots.single().firstLine.string)
+        assertEquals("[p] Alice[s]", channel.snapshots.single().displayName.string)
 
         val reloaded = configWith(head = nameSuffixOverride)
         hotReloadTo(reloaded)
         assertTrue(publisher.publishIfChanged(equipped()), "the template change must count as a content change")
-        assertEquals("Alice ~ [s]", channel.snapshots.last().firstLine.string)
+        assertEquals("Alice ~ [s]", channel.snapshots.last().displayName.string)
     }
 }

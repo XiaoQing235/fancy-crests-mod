@@ -9,7 +9,7 @@ import java.util.UUID
 import net.minecraft.network.chat.Component
 
 /**
- * Splits a second-line (or export) template into static text and built-in
+ * Splits a text template into static text and built-in
  * placeholder tokens. Pure string logic — no Minecraft types — so it is unit
  * testable without a server.
  *
@@ -66,13 +66,10 @@ object TemplateTokenizer {
  *    escaping to the caller;
  *  - recursion depth, total plain-text length and total resolution steps are
  *    capped (simple counters instead of wall-clock timers); when a cap trips
- *    the render is truncated and flagged;
- *  - the second-line cycle guard ([withSecondLineResolution]) makes
- *    `%fancycrests:belowname%` inside its own rule resolve to empty instead of
- *    recursing or growing the line every refresh cycle.
+ *    the render is truncated and flagged.
  *
- * Thread safety: rendering is stateless except for the per-thread second-line
- * marker, so renders from async placeholder adapters are safe as long as the
+ * Thread safety: per-render state is thread-local, so renders from async
+ * placeholder adapters are safe as long as the
  * registered resolvers read only published immutable state (they do).
  */
 class TemplateEngine(
@@ -81,6 +78,7 @@ class TemplateEngine(
     private val playerName: (UUID) -> String? = { null },
     private val external: (String, UUID) -> Component? = { _, _ -> null },
     private val hasPermission: (UUID, String) -> Boolean = { _, _ -> false },
+    private val playerDimension: (UUID) -> String? = { null },
 ) {
 
     companion object {
@@ -97,9 +95,6 @@ class TemplateEngine(
         val truncated: Boolean,
     )
 
-    /** Per-thread target whose second line is currently being resolved. */
-    private val resolvingSecondLine = ThreadLocal<UUID?>()
-
     /**
      * Per-thread engine re-entry counter: a resolver that calls back into the
      * engine increments it no matter which template it renders, capping
@@ -108,19 +103,6 @@ class TemplateEngine(
     private val renderDepth = ThreadLocal.withInitial { 0 }
     private val resolvingConditions = ThreadLocal.withInitial { mutableSetOf<String>() }
     private val scopedPlaceholders = ThreadLocal<Map<String, Component>?>()
-
-    /** True while [target]'s second line is being rendered on this thread. */
-    fun isSecondLineResolving(target: UUID): Boolean = resolvingSecondLine.get() == target
-
-    /** Runs [block] with the second-line marker set for [target]. */
-    fun <T> withSecondLineResolution(target: UUID, block: () -> T): T {
-        resolvingSecondLine.set(target)
-        try {
-            return block()
-        } finally {
-            resolvingSecondLine.set(null)
-        }
-    }
 
     /**
      * Renders [template] for [request]. Engine re-entry (a resolver rendering
@@ -218,6 +200,7 @@ class TemplateEngine(
                     val resolved = when {
                         token.startsWith("condition:") -> nested?.component
                         token == "player" -> playerName(request.target)?.let { Component.literal(it) }
+                        token == "player:dimension" -> playerDimension(request.target)?.let { Component.literal(it) }
                         else -> try { external(token, request.target) } catch (_: Exception) { null }
                     }
                     if (nested != null) {

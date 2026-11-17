@@ -20,7 +20,7 @@ class ConfigReloadListenerIsolationTest {
     private val service = ConfigService(configFile, TestFixtures.directExecutor)
 
     init {
-        // Smallest valid config: a name-only first-line template.
+        // Smallest valid config: a name-only display-name template.
         Files.writeString(configFile, """{"displayTemplate": [{"type": "name"}]}""")
     }
 

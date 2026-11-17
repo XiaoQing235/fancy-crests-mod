@@ -23,9 +23,9 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 /**
- * One segment of a per-channel first-line template ([ChannelsConfig]).
+ * One segment of a per-channel display-name template ([ChannelsConfig]).
  * Mirrors [TemplateSegment] as raw configuration; consumers convert it when
- * they build a channel's rendered first line.
+ * they build a channel's rendered display name.
  */
 data class TemplateSegmentConfig(
     val type: TemplateSegmentType,
@@ -46,7 +46,7 @@ data class TemplateSegmentConfig(
  * The three optional per-channel templates override the global
  * [FancyCrestsConfig.displayTemplate] for that channel only: null means
  * "not configured" (fall back to the global template), an empty list means
- * "configured empty" (that channel renders no first line at all).
+ * "configured empty" (that channel renders no display name at all).
  */
 data class ChannelsConfig(
     val headRender: Boolean,
@@ -83,11 +83,11 @@ data class NodeGrants(val allow: List<String>, val deny: List<String>)
 /** Built-in local permission grants keyed by player UUID. */
 data class PermissionsConfig(val nodes: Map<UUID, NodeGrants>)
 
-/** Ordered first-line template segment types. */
+/** Ordered display-name template segment types. */
 enum class TemplateSegmentType { PREFIXES, NAME, SUFFIXES }
 
 /**
- * One segment of the first line. [separator] joins the items *within* the
+ * One segment of the display name. [separator] joins the items *within* the
  * segment and is also placed between this segment and the next non-empty one;
  * empty segments produce nothing (no stray separators).
  */
@@ -97,9 +97,6 @@ data class TemplateSegment(
     /** Optional legacy styling (& codes) for the separator component. */
     val separatorStyle: String?,
 )
-
-/** Match condition of a second-line rule. Present fields must all match (AND). */
-data class SecondLineCondition(val dimension: String?, val permission: String?)
 
 /** A named condition used as %condition:name% in a text template. */
 data class NamedConditionConfig(
@@ -115,25 +112,6 @@ data class NametagLineConfig(
     val seeThrough: Boolean,
     val refreshTicks: Int,
     val selfVisible: Boolean,
-)
-
-/**
- * Admin-configured second-line rule. The template mixes static text (& codes)
- * with built-in `%fancycrests:key%` placeholders; [refreshTicks] controls how
- * often dynamic templates are re-resolved.
- */
-data class SecondLineRuleConfig(
-    val id: String,
-    /** Higher wins; ties resolved by stable ascending id order. */
-    val priority: Int,
-    val condition: SecondLineCondition?,
-    val template: String,
-    /**
-     * Dynamic-content refresh period in server ticks, inclusive bounds
-     * [MIN_REFRESH_TICKS]..[MAX_REFRESH_TICKS]. Only affects placeholder
-     * re-resolution; eligibility and lifecycle events stay immediate.
-     */
-    val refreshTicks: Int = DEFAULT_REFRESH_TICKS,
 ) {
     companion object {
         const val MIN_REFRESH_TICKS = 1
@@ -153,13 +131,13 @@ data class OffsetConfig(val x: Double, val y: Double, val z: Double)
 /** Raw render configuration; converted to [RenderSettings] after validation. */
 data class RenderConfig(
     val distanceBlocks: Double,
-    val firstLineOffset: OffsetConfig,
-    val secondLineOffset: OffsetConfig,
+    val offset: OffsetConfig,
+    val lineSpacing: Double,
 ) {
     fun toRenderSettings(): RenderSettings = RenderSettings(
         renderDistance = RenderDistance(distanceBlocks),
-        firstLineOffset = dev.fancycrests.api.RenderOffset(firstLineOffset.x, firstLineOffset.y, firstLineOffset.z),
-        secondLineOffset = dev.fancycrests.api.RenderOffset(secondLineOffset.x, secondLineOffset.y, secondLineOffset.z),
+        offset = dev.fancycrests.api.RenderOffset(offset.x, offset.y, offset.z),
+        lineSpacing = lineSpacing,
     )
 }
 
@@ -186,12 +164,12 @@ data class FancyCrestsConfig(
     val nickname: NicknameConfig,
     val permissions: PermissionsConfig,
     val displayTemplate: List<TemplateSegment>,
-    val secondLineRules: List<SecondLineRuleConfig>,
     val render: RenderConfig,
     val titles: List<TitleConfig>,
     val conditions: Map<String, NamedConditionConfig> = emptyMap(),
-    /** Null means the legacy first/second line; a list explicitly replaces them. */
-    val nametagLines: List<NametagLineConfig>? = null,
+    val nametagLines: List<NametagLineConfig> = listOf(
+        NametagLineConfig("%fancycrests:display%", false, NametagLineConfig.DEFAULT_REFRESH_TICKS, false),
+    ),
 ) {
     /** Builds the immutable catalog entries (text parsed to Components). */
     fun toTitleDefinitions(): Map<TitleId, TitleDefinition> {
@@ -212,9 +190,6 @@ data class FancyCrestsConfig(
         return map
     }
 
-    /** Rules pre-sorted for matching: priority desc, then stable id asc. */
-    fun sortedSecondLineRules(): List<SecondLineRuleConfig> =
-        secondLineRules.sortedWith(compareByDescending<SecondLineRuleConfig> { it.priority }.thenBy { it.id })
 }
 
 /** A configuration problem, addressed by its JSON path. */
@@ -244,7 +219,6 @@ private object NumericBounds {
     /** 0 disables the slot entirely; 10 is the practical prefix/suffix cap. */
     val EQUIP_LIMIT = 0..10
     val NICKNAME_LENGTH = 1..64
-    val PRIORITY = 0..1000
     val SORT_ORDER = 0..10000
     val DISTANCE_BLOCKS = 8.0..128.0
 }
@@ -617,36 +591,6 @@ class ConfigService(
             errors += ConfigError("displayTemplate", "must contain at least one segment")
         }
 
-        val ruleIds = HashSet<String>()
-        for ((index, rule) in root.secondLineRules.withIndex()) {
-            if (rule.id.isBlank()) {
-                errors += ConfigError("secondLineRules[$index].id", "must not be blank")
-            }
-            if (!ruleIds.add(rule.id)) {
-                errors += ConfigError("secondLineRules[$index].id", "duplicate rule id '${rule.id}'")
-            }
-            if (rule.condition?.dimension != null && !isValidIdentifier(rule.condition.dimension)) {
-                errors += ConfigError(
-                    "secondLineRules[$index].condition.dimension",
-                    "'${rule.condition.dimension}' is not a valid dimension identifier",
-                )
-            }
-            if (rule.template.length > SecondLineRuleConfig.MAX_TEMPLATE_LENGTH) {
-                errors += ConfigError(
-                    "secondLineRules[$index].template",
-                    "must not exceed ${SecondLineRuleConfig.MAX_TEMPLATE_LENGTH} characters " +
-                        "(was ${rule.template.length})",
-                )
-            }
-            if (rule.refreshTicks !in SecondLineRuleConfig.MIN_REFRESH_TICKS..SecondLineRuleConfig.MAX_REFRESH_TICKS) {
-                errors += ConfigError(
-                    "secondLineRules[$index].refreshTicks",
-                    "must be an integer between ${SecondLineRuleConfig.MIN_REFRESH_TICKS} and " +
-                        "${SecondLineRuleConfig.MAX_REFRESH_TICKS} inclusive (was ${rule.refreshTicks})",
-                )
-            }
-        }
-
         val conditionReferences = Regex("%condition:([A-Za-z0-9_-]+)%")
         for ((name, condition) in root.conditions) {
             val path = "conditions.$name"
@@ -686,13 +630,13 @@ class ConfigService(
         }
         for (name in root.conditions.keys) visitCondition(name, emptySet())
 
-        root.nametagLines?.let { lines ->
+        root.nametagLines.let { lines ->
             if (lines.size > 255) errors += ConfigError("nametag.lines", "must contain at most 255 lines")
             for ((index, line) in lines.withIndex()) {
-                if (line.content.length > SecondLineRuleConfig.MAX_TEMPLATE_LENGTH) {
+                if (line.content.length > NametagLineConfig.MAX_TEMPLATE_LENGTH) {
                     errors += ConfigError("nametag.lines[$index].content", "must not exceed 1024 characters")
                 }
-                if (line.refreshTicks !in SecondLineRuleConfig.MIN_REFRESH_TICKS..SecondLineRuleConfig.MAX_REFRESH_TICKS) {
+                if (line.refreshTicks !in NametagLineConfig.MIN_REFRESH_TICKS..NametagLineConfig.MAX_REFRESH_TICKS) {
                     errors += ConfigError("nametag.lines[$index].refreshTicks", "must be between 1 and 72000")
                 }
             }
@@ -706,13 +650,12 @@ class ConfigService(
                     "${NumericBounds.DISTANCE_BLOCKS.endInclusive} inclusive (was ${render.distanceBlocks})",
             )
         }
-        for ((path, offset) in listOf(
-            "render.firstLineOffset" to render.firstLineOffset,
-            "render.secondLineOffset" to render.secondLineOffset,
-        )) {
-            if (!offset.x.isFinite() || !offset.y.isFinite() || !offset.z.isFinite()) {
-                errors += ConfigError(path, "offset must be finite (was ${offset.x}/${offset.y}/${offset.z})")
-            }
+        val offset = render.offset
+        if (!offset.x.isFinite() || !offset.y.isFinite() || !offset.z.isFinite()) {
+            errors += ConfigError("render.offset", "offset must be finite (was ${offset.x}/${offset.y}/${offset.z})")
+        }
+        if (!render.lineSpacing.isFinite() || render.lineSpacing < 0.0) {
+            errors += ConfigError("render.lineSpacing", "must be finite and non-negative")
         }
 
         val titleIds = HashSet<String>()
@@ -746,18 +689,6 @@ class ConfigService(
     private fun isValidIdentifier(value: String): Boolean =
         net.minecraft.resources.Identifier.tryParse(value) != null
 
-    /**
-     * Dimension shorthand: a condition without a namespace means the vanilla
-     * namespace (`overworld` -> `minecraft:overworld`), matching how the
-     * runtime compares the rule against a full dimension key (batch J3). The
-     * normalized value is what the config object holds, so both the runtime
-     * comparison and the validation error message see the full identifier.
-     */
-    private fun normalizeDimension(raw: String): String {
-        val trimmed = raw.trim()
-        return if (trimmed.indexOf(':') >= 0) trimmed else "$DEFAULT_DIMENSION_NAMESPACE:$trimmed"
-    }
-
     // ------------------------------------------------------------------
     // JSON mapping (manual, path preserving)
     // ------------------------------------------------------------------
@@ -774,7 +705,7 @@ class ConfigService(
     private object KnownKeys {
         val ROOT = setOf(
             "channels", "equipment", "nickname", "permissions",
-            "displayTemplate", "secondLineRules", "render", "titles", "conditions", "nametag",
+            "displayTemplate", "render", "titles", "conditions", "nametag",
         )
         val CHANNELS = setOf(
             "headRender", "chat", "tabList", "placeholdersExport",
@@ -786,12 +717,10 @@ class ConfigService(
         val NODE_GRANTS = setOf("allow", "deny")
         val TEMPLATE_SEGMENT = setOf("type", "separator", "separatorStyle")
         val CHANNEL_TEMPLATE_SEGMENT = setOf("type", "separator", "separatorStyle", "segmentSeparator")
-        val RULE = setOf("id", "priority", "condition", "template", "refreshTicks")
-        val CONDITION = setOf("dimension", "permission")
         val NAMED_CONDITION = setOf("conditions", "type", "true", "false")
         val NAMETAG = setOf("lines")
         val NAMETAG_LINE = setOf("content", "seeThrough", "refreshTicks", "selfVisible")
-        val RENDER = setOf("distanceBlocks", "firstLineOffset", "secondLineOffset")
+        val RENDER = setOf("distanceBlocks", "offset", "lineSpacing")
         val OFFSET = setOf("x", "y", "z")
         val TITLE = setOf(
             "id", "slot", "displayName", "text", "permission", "category", "iconItem", "sortOrder",
@@ -930,40 +859,6 @@ class ConfigService(
             }
         }
 
-        val rulesArray = root.optArray("secondLineRules", "secondLineRules", errors)
-        val rules = mutableListOf<SecondLineRuleConfig>()
-        for ((index, element) in rulesArray.withIndex()) {
-            val path = "secondLineRules[$index]"
-            if (!element.isJsonObject) {
-                errors += ConfigError(path, "must be an object")
-                continue
-            }
-            val obj = element.asJsonObject
-            obj.rejectUnknownKeys(path, KnownKeys.RULE, errors)
-            val conditionObj = obj.optObject("condition", "$path.condition", errors)
-            conditionObj.rejectUnknownKeys("$path.condition", KnownKeys.CONDITION, errors)
-            val condition = SecondLineCondition(
-                dimension = conditionObj.string("dimension", null, "$path.condition.dimension", errors)
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { normalizeDimension(it) },
-                permission = conditionObj.string("permission", null, "$path.condition.permission", errors)
-                    ?.takeIf { it.isNotBlank() },
-            )
-            rules += SecondLineRuleConfig(
-                id = obj.requiredString("id", "$path.id", errors) ?: "",
-                priority = obj.strictInt("priority", 0, "$path.priority", errors, NumericBounds.PRIORITY),
-                condition = condition,
-                template = obj.requiredString("template", "$path.template", errors) ?: "",
-                refreshTicks = obj.strictInt(
-                    member = "refreshTicks",
-                    default = SecondLineRuleConfig.DEFAULT_REFRESH_TICKS,
-                    path = "$path.refreshTicks",
-                    errors = errors,
-                    bounds = SecondLineRuleConfig.MIN_REFRESH_TICKS..SecondLineRuleConfig.MAX_REFRESH_TICKS,
-                ),
-            )
-        }
-
         val namedConditions = LinkedHashMap<String, NamedConditionConfig>()
         for ((name, value) in root.optObject("conditions", "conditions", errors).entrySet()) {
             val path = "conditions.$name"
@@ -1003,7 +898,7 @@ class ConfigService(
                     )
                 }
             }
-        } else null
+        } else DefaultConfig.create().nametagLines
 
         val renderObj = root.optObject("render", "render", errors)
         renderObj.rejectUnknownKeys("render", KnownKeys.RENDER, errors)
@@ -1017,10 +912,9 @@ class ConfigService(
         }
         val render = RenderConfig(
             distanceBlocks = distanceBlocks,
-            firstLineOffset = renderObj.optObject("firstLineOffset", "render.firstLineOffset", errors)
-                .toOffset("render.firstLineOffset", errors) ?: OffsetConfig(0.0, 0.4, 0.0),
-            secondLineOffset = renderObj.optObject("secondLineOffset", "render.secondLineOffset", errors)
-                .toOffset("render.secondLineOffset", errors) ?: OffsetConfig(0.0, 0.15, 0.0),
+            offset = renderObj.optObject("offset", "render.offset", errors)
+                .toOffset("render.offset", errors) ?: OffsetConfig(0.0, 0.4, 0.0),
+            lineSpacing = renderObj.double("lineSpacing", 0.25, "render.lineSpacing", errors),
         )
 
         val titlesArray = root.optArray("titles", "titles", errors)
@@ -1066,7 +960,7 @@ class ConfigService(
         if (errors.isNotEmpty()) {
             throw ConfigParseException(errors)
         }
-        return FancyCrestsConfig(channels, equipment, nickname, PermissionsConfig(nodes), template, rules, render, titles, namedConditions, nametagLines)
+        return FancyCrestsConfig(channels, equipment, nickname, PermissionsConfig(nodes), template, render, titles, namedConditions, nametagLines)
     }
 
     private fun JsonObject.optObject(member: String, path: String, errors: MutableList<ConfigError>): JsonObject {
@@ -1102,7 +996,7 @@ class ConfigService(
      * Parses an optional per-channel template. Absent member (or explicit
      * null) yields null = "not configured, use the global template"; a
      * present array is parsed element by element (an empty array is legal
-     * and means "this channel renders no first line").
+     * and means "this channel renders no display name").
      */
     private fun JsonObject.optTemplate(
         member: String,
@@ -1286,15 +1180,24 @@ class ConfigService(
         }
         root.add("displayTemplate", template)
 
-        root.add("secondLineRules", JsonArray())
         root.add("conditions", JsonObject())
+        root.add("nametag", JsonObject().apply {
+            add("lines", JsonArray().apply {
+                for (line in config.nametagLines) add(JsonObject().apply {
+                    addProperty("content", line.content)
+                    addProperty("seeThrough", line.seeThrough)
+                    addProperty("refreshTicks", line.refreshTicks)
+                    addProperty("selfVisible", line.selfVisible)
+                })
+            })
+        })
 
         root.add(
             "render",
             JsonObject().apply {
                 addProperty("distanceBlocks", config.render.distanceBlocks)
-                add("firstLineOffset", offsetJson(config.render.firstLineOffset))
-                add("secondLineOffset", offsetJson(config.render.secondLineOffset))
+                add("offset", offsetJson(config.render.offset))
+                addProperty("lineSpacing", config.render.lineSpacing)
             },
         )
 
@@ -1347,11 +1250,10 @@ object DefaultConfig {
             TemplateSegment(TemplateSegmentType.NAME, " ", null),
             TemplateSegment(TemplateSegmentType.SUFFIXES, " ", "&7"),
         ),
-        secondLineRules = emptyList(),
         render = RenderConfig(
             distanceBlocks = 48.0,
-            firstLineOffset = OffsetConfig(0.0, 0.4, 0.0),
-            secondLineOffset = OffsetConfig(0.0, 0.15, 0.0),
+            offset = OffsetConfig(0.0, 0.4, 0.0),
+            lineSpacing = 0.25,
         ),
         titles = emptyList(),
     )

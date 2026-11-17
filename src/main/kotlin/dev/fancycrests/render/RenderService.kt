@@ -10,7 +10,6 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ChunkMap
-import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.network.ServerGamePacketListenerImpl
 import net.minecraft.world.entity.EntityTypes
@@ -146,8 +145,9 @@ internal class RenderService(initialSettings: RenderSettings) {
         for ((listener, state) in connections) {
             synchronized(state.lock) {
                 for ((_, obs) in state.targets) {
-                    targets[obs.targetUuid] ?: continue
-                    pushPlacement(listener, obs)
+                    val target = targets[obs.targetUuid] ?: continue
+                    val player = server?.playerList?.getPlayer(obs.targetUuid) ?: continue
+                    syncLines(listener, obs, target, player)
                 }
             }
         }
@@ -318,7 +318,8 @@ internal class RenderService(initialSettings: RenderSettings) {
                         if (targetExists) {
                             sendPacket(listener, PassengerPackets.create(obs.targetEntityId, realPassengers.toIntArray()))
                         }
-                        sendPacket(listener, ClientboundRemoveEntitiesPacket(*obs.liveLabelIds().toIntArray()))
+                        val ids = obs.liveLabelIds()
+            if (ids.isNotEmpty()) sendPacket(listener, ClientboundRemoveEntitiesPacket(*ids.toIntArray()))
                     } catch (t: Exception) {
                         RenderDiagnostics.recordError("stop label removal", t)
                     }
@@ -365,13 +366,7 @@ internal class RenderService(initialSettings: RenderSettings) {
     }
 
     private fun invalidateTargetLabels(target: TargetRenderState) {
-        if (target.labelIds.allocatedFirstLine) {
-            RenderDiagnostics.virtualEntities.addAndGet(-2)
-        }
-        if (target.labelIds.secondLineId != 0) {
-            RenderDiagnostics.virtualEntities.decrementAndGet()
-        }
-        RenderDiagnostics.virtualEntities.addAndGet(-target.labelIds.customLines.size)
+        RenderDiagnostics.virtualEntities.addAndGet(-target.labelIds.lines.size)
         target.labelIds.invalidate()
     }
 
@@ -547,7 +542,7 @@ internal class RenderService(initialSettings: RenderSettings) {
      * the missing packets are re-sent, and parts that *were* delivered
      * compare equal and produce nothing.
      *
-     *  - Observer state exists: re-push placement, content and second-line
+     *  - Observer state exists: re-push placement, content and nametag line
      *    diffs, then re-merge passengers when the mount cache is behind.
      *  - Observer state was dropped by a failed spawn: the pair only had a
      *    spawn attempted because a real tracking relation existed (tracking
@@ -590,17 +585,12 @@ internal class RenderService(initialSettings: RenderSettings) {
                 spawnLabels(pending.listener, state, target, player)
             } else {
                 if (obs.worldGeneration != state.worldGeneration) return
-                // Diff-based re-push: placement first (its caches only
-                // advance on success), then content/second-line state.
-                pushPlacement(pending.listener, obs)
                 pushSnapshotToObserver(pending.listener, state, target)
                 // Mount cache behind the real passengers: the merged-passenger
                 // send failed earlier; re-merge (idempotent client-side).
                 val realPassengers = player.passengers.map { it.id }
-                if (realPassengers != obs.lastRealPassengers) {
-                    if (sendMergedPassengers(pending.listener, obs, realPassengers)) {
-                        obs.lastRealPassengers = realPassengers
-                    }
+                if (sendMergedPassengers(pending.listener, obs, realPassengers)) {
+                    obs.lastRealPassengers = realPassengers
                 }
             }
         }
@@ -756,8 +746,7 @@ internal class RenderService(initialSettings: RenderSettings) {
                         if (obs.worldGeneration != state.worldGeneration) continue
                         if (sneaking != obs.sentSneaking) {
                             obs.sentSneaking = sneaking
-                            sendContent(listener, obs, target, layers = LabelLayer.entries)
-                            syncCustomLines(listener, obs, target, player)
+                            syncLines(listener, obs, target, player)
                         }
                         if (passengersChanged && sendMergedPassengers(listener, obs, realPassengers)) {
                             // Advance the observer cache only on a delivered
@@ -828,7 +817,7 @@ internal class RenderService(initialSettings: RenderSettings) {
     // =================================================================
 
     private fun ownLabelsAllowed(snapshot: DisplaySnapshot): Boolean =
-        snapshot.showOwnNametag && snapshot.headLines?.any { it.selfVisible } == true
+        snapshot.showOwnNametag && snapshot.headLines.any { it.selfVisible }
 
     private fun ensureOwnLabels(target: TargetRenderState, player: ServerPlayer) {
         if (!ownLabelsAllowed(target.snapshot)) return
@@ -839,82 +828,82 @@ internal class RenderService(initialSettings: RenderSettings) {
     }
 
     /** Synchronize independently configured lines while retaining the normal passenger lifecycle. */
-    private fun syncCustomLines(
+    private fun syncLines(
         listener: ServerGamePacketListenerImpl,
         obs: ObserverTargetState,
         target: TargetRenderState,
         player: ServerPlayer,
     ) {
-        val lines = target.snapshot.headLines.orEmpty()
+        val lines = target.snapshot.headLines
         val isSelf = listener.player.uuid == target.uuid
-        val desired = CustomLineLayout.visibleIndices(lines, isSelf, target.snapshot.showOwnNametag)
-        val removed = obs.customLines.keys.filter { it !in desired }
+        val desired = NametagLineLayout.visibleIndices(lines, isSelf, target.snapshot.showOwnNametag)
+        val removed = obs.lines.keys.filter { it !in desired }
         if (removed.isNotEmpty()) {
-            val old = removed.associateWith { obs.customLines.remove(it)!! }
+            val old = removed.associateWith { obs.lines.remove(it)!! }
             if (!sendMergedPassengers(listener, obs, obs.lastRealPassengers)) {
-                obs.customLines.putAll(old)
+                obs.lines.putAll(old)
                 return
             }
             try {
                 sendPacket(listener, ClientboundRemoveEntitiesPacket(*old.values.map { it.id }.toIntArray()))
             } catch (e: Exception) {
-                obs.customLines.putAll(old)
-                RenderDiagnostics.recordError("custom line removal", e)
+                obs.lines.putAll(old)
+                RenderDiagnostics.recordError("nametag line removal", e)
                 markResendPending(listener, target.uuid)
                 return
             }
         }
 
-        fun offset(index: Int) = CustomLineLayout.offset(index, lines.size, settings)
+        fun offset(index: Int) = NametagLineLayout.offset(index, lines.size, settings)
 
-        val added = desired.filter { it !in obs.customLines }
+        val added = desired.filter { it !in obs.lines }
         if (added.isNotEmpty()) {
             val position = player.position()
             val packets = ArrayList<net.minecraft.network.protocol.Packet<*>>(added.size * 2)
-            val newStates = LinkedHashMap<Int, CustomLineState>()
+            val newStates = LinkedHashMap<Int, LineState>()
             for (index in added) {
-                val id = target.labelIds.customLine(index) { player.level().getNextEntityId() }
+                val id = target.labelIds.line(index) { player.level().getNextEntityId() }
                 val placement = offset(index)
                 packets += ClientboundAddEntityPacket(
                     id.id, id.uuid, position.x, position.y, position.z, 0f, 0f,
                     EntityTypes.TEXT_DISPLAY, 0, Vec3.ZERO, 0.0,
                 )
                 packets += ClientboundSetEntityDataPacket(
-                    id.id, DisplayMetadata.customLineValues(lines[index], obs.sentSneaking, placement, settings),
+                    id.id, DisplayMetadata.lineValues(lines[index], obs.sentSneaking, placement, settings),
                 )
-                newStates[index] = CustomLineState(id.id, lines[index], placement, obs.sentSneaking, settings.renderDistance.blocks)
+                newStates[index] = LineState(id.id, lines[index], placement, obs.sentSneaking, settings.renderDistance.blocks)
             }
             try {
                 RenderPackets.sendAll(listener, packets)
-                obs.customLines.putAll(newStates)
+                obs.lines.putAll(newStates)
                 if (!sendMergedPassengers(listener, obs, obs.lastRealPassengers)) {
-                    throw IllegalStateException("custom line mount failed")
+                    throw IllegalStateException("nametag line mount failed")
                 }
                 RenderDiagnostics.entitiesSent.addAndGet(added.size.toLong())
             } catch (e: Exception) {
-                newStates.keys.forEach { obs.customLines.remove(it) }
+                newStates.keys.forEach { obs.lines.remove(it) }
                 runCatching { sendPacket(listener, ClientboundRemoveEntitiesPacket(*newStates.values.map { it.id }.toIntArray())) }
-                RenderDiagnostics.recordError("custom line spawn", e)
+                RenderDiagnostics.recordError("nametag line spawn", e)
                 markResendPending(listener, target.uuid)
                 return
             }
         }
         for (index in desired) {
-            val current = obs.customLines[index] ?: continue
+            val current = obs.lines[index] ?: continue
             val placement = offset(index)
             val line = lines[index]
             if (current.line == line && current.offset == placement && current.sneaking == obs.sentSneaking &&
                 current.viewRange == settings.renderDistance.blocks) continue
             try {
                 sendPacket(listener, ClientboundSetEntityDataPacket(
-                    current.id, DisplayMetadata.customLineValues(line, obs.sentSneaking, placement, settings),
+                    current.id, DisplayMetadata.lineValues(line, obs.sentSneaking, placement, settings),
                 ))
                 current.line = line
                 current.offset = placement
                 current.sneaking = obs.sentSneaking
                 current.viewRange = settings.renderDistance.blocks
             } catch (e: Exception) {
-                RenderDiagnostics.recordError("custom line update", e)
+                RenderDiagnostics.recordError("nametag line update", e)
                 markResendPending(listener, target.uuid)
                 return
             }
@@ -927,157 +916,33 @@ internal class RenderService(initialSettings: RenderSettings) {
         target: TargetRenderState,
         player: ServerPlayer,
     ) {
-        val settings = this.settings
-        val level: ServerLevel = player.level()
         val targetEntityId = player.id
         target.currentEntityId = targetEntityId
-
-        // (Re)allocate shared label ids on the target side once per cycle.
-        if (target.labelIds.allocateFirstLine({ level.getNextEntityId() })) {
-            RenderDiagnostics.virtualEntities.addAndGet(2)
-        }
-        val wantSecondLine = target.snapshot.headLines == null && target.snapshot.secondLine != null
-        if (wantSecondLine && target.labelIds.allocateSecondLine({ level.getNextEntityId() })) {
-            RenderDiagnostics.virtualEntities.incrementAndGet()
-        }
-        if (!wantSecondLine && target.labelIds.secondLineId != 0) {
-            // Second line became empty since allocation; drop the placeholder.
-            // (Observer remount is handled by publish diffs; here we only
-            // invalidate the id so no future spawn references it.)
-            RenderDiagnostics.virtualEntities.decrementAndGet()
-            target.labelIds.secondLineId = 0
-        }
-
         val existing = state.targets[target.uuid]
         if (existing != null && existing.targetEntityId == targetEntityId &&
             existing.worldGeneration == state.worldGeneration
         ) {
-            // Already spawned on this connection in the *current* client
-            // world (e.g. re-track in the same world): just re-merge
-            // passengers defensively and return. Entries from an older
-            // world generation must not take this path: the client rebuilt
-            // its world since they were sent, so falling through to the
-            // full spawn is the only way the labels come back.
-            val remergeReal = player.passengers.map { it.id }
-            if (sendMergedPassengers(listener, existing, remergeReal)) {
-                // The cache is the fallback base for later unmounts and
-                // must mirror what the client actually holds.
-                existing.lastRealPassengers = remergeReal
+            syncLines(listener, existing, target, player)
+            val realPassengers = player.passengers.map { it.id }
+            if (sendMergedPassengers(listener, existing, realPassengers)) {
+                existing.lastRealPassengers = realPassengers
             }
             return
         }
         if (existing != null) {
-            // Stale state for an older target entity id; drop it silently
-            // (the old entity is gone from the client).
             state.targets.remove(target.uuid)
             adjustRelation(target, -1)
         }
-
-        val sneaking = target.sneaking
-        val position = player.position()
-        val spawnPackets = ArrayList<net.minecraft.network.protocol.Packet<*>>()
-        val metadataPackets = ArrayList<net.minecraft.network.protocol.Packet<*>>()
-
-        fun addEntity(id: Int, entityUuid: UUID) {
-            spawnPackets += ClientboundAddEntityPacket(
-                id,
-                entityUuid,
-                position.x,
-                position.y,
-                position.z,
-                0f,
-                0f,
-                EntityTypes.TEXT_DISPLAY,
-                0,
-                Vec3.ZERO,
-                0.0,
-            )
-        }
-
-        addEntity(target.labelIds.foregroundId, target.labelIds.foregroundUuid)
-        addEntity(target.labelIds.backgroundId, target.labelIds.backgroundUuid)
-        metadataPackets += ClientboundSetEntityDataPacket(
-            target.labelIds.foregroundId,
-            DisplayMetadata.fullValues(LabelLayer.FIRST_FOREGROUND, target.snapshot, sneaking, settings),
-        )
-        metadataPackets += ClientboundSetEntityDataPacket(
-            target.labelIds.backgroundId,
-            DisplayMetadata.fullValues(LabelLayer.FIRST_BACKGROUND, target.snapshot, sneaking, settings),
-        )
-        if (wantSecondLine) {
-            addEntity(target.labelIds.secondLineId, target.labelIds.secondLineUuid)
-            metadataPackets += ClientboundSetEntityDataPacket(
-                target.labelIds.secondLineId,
-                DisplayMetadata.fullValues(LabelLayer.SECOND_LINE, target.snapshot, sneaking, settings),
-            )
-        }
-
-        // One bundle keeps the init sequence atomic on the wire: adds first,
-        // then full metadata, then the merged mount.
         val obs = ObserverTargetState(
             targetUuid = target.uuid,
             targetEntityId = targetEntityId,
             worldGeneration = state.worldGeneration,
-            foregroundId = target.labelIds.foregroundId,
-            backgroundId = target.labelIds.backgroundId,
-            secondLineId = if (wantSecondLine) target.labelIds.secondLineId else 0,
+            sentSneaking = target.sneaking,
+            lastRealPassengers = player.passengers.map { it.id },
         )
-        val realPassengers = player.passengers.map { it.id }
-        obs.lastRealPassengers = realPassengers
-        obs.sentSneaking = sneaking
-        obs.sentFirstLine = target.snapshot.firstLine
-        obs.sentSecondLine = if (wantSecondLine) target.snapshot.secondLine else null
-        obs.customMode = target.snapshot.headLines != null
-        obs.sentFirstLineOffset = settings.firstLineOffset
-        obs.sentSecondLineOffset = settings.secondLineOffset
-        obs.sentViewRangeBlocks = settings.renderDistance.blocks
-
-        val mount = PassengerPackets.create(
-            targetEntityId,
-            PassengerMerge.merge(realPassengers, obs.liveLabelIds()).toIntArray(),
-        )
-
         state.targets[target.uuid] = obs
         adjustRelation(target, +1)
-
-        try {
-            RenderPackets.sendAll(
-                listener,
-                spawnPackets + metadataPackets + listOf(mount),
-            )
-            RenderDiagnostics.entitiesSent.addAndGet(spawnPackets.size.toLong())
-            syncCustomLines(listener, obs, target, player)
-        } catch (t: Exception) {
-            // Send failed: do not keep the labels recorded as generated.
-            RenderDiagnostics.recordError("label spawn", t)
-            state.targets.remove(target.uuid)
-            adjustRelation(target, -1)
-            // L1: no tracking event will re-fire for a still-tracked pair,
-            // so queue a retry (the retry re-verifies the relation before
-            // re-spawning).
-            markResendPending(listener, target.uuid)
-            // The failure may have struck mid-list: some AddEntity packets
-            // can already be on the wire while the metadata/mount never
-            // arrived, which would leave raw text_display entities (default
-            // 200px line width, empty text) riding the player. Best-effort
-            // removal of every id this spawn could have delivered makes the
-            // failure self-healing; a follow-up tracking start re-spawns
-            // cleanly through the full path.
-            try {
-                sendPacket(
-                    listener,
-                    ClientboundRemoveEntitiesPacket(
-                        *buildList {
-                            add(target.labelIds.foregroundId)
-                            add(target.labelIds.backgroundId)
-                            if (wantSecondLine) add(target.labelIds.secondLineId)
-                        }.toIntArray(),
-                    ),
-                )
-            } catch (t2: Exception) {
-                RenderDiagnostics.recordError("label spawn rollback", t2)
-            }
-        }
+        syncLines(listener, obs, target, player)
     }
 
     /** Unmount (real list first) then remove label entities of one observer state. */
@@ -1089,7 +954,8 @@ internal class RenderService(initialSettings: RenderSettings) {
     ) {
         try {
             sendPacket(listener, PassengerPackets.create(vehicleId, realPassengers.toIntArray()))
-            sendPacket(listener, ClientboundRemoveEntitiesPacket(*obs.liveLabelIds().toIntArray()))
+            val ids = obs.liveLabelIds()
+            if (ids.isNotEmpty()) sendPacket(listener, ClientboundRemoveEntitiesPacket(*ids.toIntArray()))
         } catch (t: Exception) {
             RenderDiagnostics.recordError("label cleanup", t)
         }
@@ -1104,12 +970,8 @@ internal class RenderService(initialSettings: RenderSettings) {
      * observer state.
      *
      * @return `true` when the packet was delivered; `false` when the send
-     *   failed (already recorded in diagnostics). Callers that advance
-     *   observer caches on the strength of this mount must treat `false` as
-     *   a failed send - swallowing it previously let the second-line ADD
-     *   branch record a successful spawn whose mount the client never
-     *   received (audit #6: the label entity existed but never followed the
-     *   player).
+     *   failed (already recorded in diagnostics). Callers advance their
+     *   caches only after successful delivery.
      */
     private fun sendMergedPassengers(
         listener: ServerGamePacketListenerImpl,
@@ -1135,126 +997,6 @@ internal class RenderService(initialSettings: RenderSettings) {
     }
 
     /**
-     * Best-effort rollback of a half-delivered second-line spawn: forget the
-     * observer-side id and remove the entity (client-side no-op when the
-     * AddEntity never arrived, verified removeEntity). The shared slot stays
-     * allocated target-side so the next publish re-spawns through the ADD
-     * branch with the same id (the client replaces a pre-existing entity of
-     * the same id).
-     */
-    private fun rollbackSecondLineSpawn(
-        listener: ServerGamePacketListenerImpl,
-        target: TargetRenderState,
-        obs: ObserverTargetState,
-    ) {
-        obs.secondLineId = 0
-        try {
-            sendPacket(listener, ClientboundRemoveEntitiesPacket(target.labelIds.secondLineId))
-        } catch (t: Exception) {
-            RenderDiagnostics.recordError("second line spawn rollback", t)
-        }
-    }
-
-    /**
-     * Sends content (text/plate/opacity/flags) metadata for [layers] and
-     * advances the observer's content caches 鈥?but only for layers that were
-     * actually delivered (`id != 0`).
-     *
-     * The caches double as the presence signal of the second-line diff (see
-     * [SecondLineDiff]): writing [ObserverTargetState.sentSecondLine] from a
-     * first-line-only send would make a later diff believe a second-line
-     * entity exists on the client that was never spawned 鈥?or hide one that
-     * still needs removal.
-     *
-     * A failed send (L1) does not propagate: the exception is recorded, the
-     * layer caches stay at their pre-send values and the pair is queued for
-     * the bounded end-tick retry (unchanged content would otherwise never be
-     * re-published by `publishIfChanged`). Remaining layers of this call are
-     * skipped 鈥?they would race ahead of the failed one on the wire.
-     */
-    private fun sendContent(
-        listener: ServerGamePacketListenerImpl,
-        obs: ObserverTargetState,
-        target: TargetRenderState,
-        layers: List<LabelLayer>,
-    ): Boolean {
-        var firstLineDelivered = false
-        var secondLineDelivered = false
-        var succeeded = true
-        for (layer in layers) {
-            val id = when (layer) {
-                LabelLayer.FIRST_FOREGROUND -> obs.foregroundId
-                LabelLayer.FIRST_BACKGROUND -> obs.backgroundId
-                LabelLayer.SECOND_LINE -> obs.secondLineId
-            }
-            if (id == 0) continue
-            try {
-                sendPacket(
-                    listener,
-                    ClientboundSetEntityDataPacket(id, DisplayMetadata.contentValues(layer, target.snapshot, obs.sentSneaking)),
-                )
-            } catch (t: Exception) {
-                RenderDiagnostics.recordError("content update", t)
-                markResendPending(listener, obs.targetUuid)
-                succeeded = false
-                break
-            }
-            when (layer) {
-                LabelLayer.FIRST_FOREGROUND, LabelLayer.FIRST_BACKGROUND -> firstLineDelivered = true
-                LabelLayer.SECOND_LINE -> secondLineDelivered = true
-            }
-        }
-        if (firstLineDelivered) obs.sentFirstLine = target.snapshot.firstLine
-        if (secondLineDelivered) obs.sentSecondLine = target.snapshot.secondLine
-        return succeeded
-    }
-
-    private fun pushPlacement(
-        listener: ServerGamePacketListenerImpl,
-        obs: ObserverTargetState,
-    ) {
-        val settings = this.settings
-        val firstChanged = obs.sentFirstLineOffset != settings.firstLineOffset ||
-            obs.sentSecondLineOffset != settings.secondLineOffset ||
-            obs.sentViewRangeBlocks != settings.renderDistance.blocks
-        if (!firstChanged) return
-        fun placement(layer: LabelLayer): net.minecraft.network.protocol.Packet<*>? {
-            val id = when (layer) {
-                LabelLayer.FIRST_FOREGROUND -> obs.foregroundId
-                LabelLayer.FIRST_BACKGROUND -> obs.backgroundId
-                LabelLayer.SECOND_LINE -> obs.secondLineId
-            }
-            if (id == 0) return null
-            return ClientboundSetEntityDataPacket(id, DisplayMetadata.placementValues(layer, settings))
-        }
-        val packets = listOf(
-            placement(LabelLayer.FIRST_FOREGROUND),
-            placement(LabelLayer.FIRST_BACKGROUND),
-            placement(LabelLayer.SECOND_LINE),
-        ).filterNotNull()
-        if (packets.isNotEmpty()) {
-            try {
-                RenderPackets.sendAll(listener, packets)
-            } catch (t: Exception) {
-                // Sent-caches below are only updated on success, so the
-                // next settings pass retries; never let one listener break
-                // the whole settings push loop.
-                RenderDiagnostics.recordError("placement push", t)
-                // L1: a settings pass is rare (reload only) 鈥?queue the
-                // bounded retry instead of waiting for the next one.
-                markResendPending(listener, obs.targetUuid)
-                return
-            }
-        }
-        obs.sentFirstLineOffset = settings.firstLineOffset
-        obs.sentSecondLineOffset = settings.secondLineOffset
-        obs.sentViewRangeBlocks = settings.renderDistance.blocks
-        val target = targets[obs.targetUuid]
-        val player = server?.playerList?.getPlayer(obs.targetUuid)
-        if (target != null && player != null) syncCustomLines(listener, obs, target, player)
-    }
-
-    /**
      * Pushes snapshot diffs to all observers currently holding labels; see
      * [pushSnapshotToObserver] for the per-observer transition table.
      */
@@ -1275,154 +1017,16 @@ internal class RenderService(initialSettings: RenderSettings) {
         server?.playerList?.getPlayer(target.uuid)?.let { ensureOwnLabels(target, it) }
     }
 
-    /**
-     * Per-observer half of [pushSnapshot]; also the retry body of the pending
-     * resend sweep (L1). Because the caches advance only on delivery,
-     * re-running this after a failed send re-sends exactly the missing
-     * packets, and delivered parts compare equal and produce nothing.
-     *
-     * Second-line lifecycle (batch E1): the per-observer transition is routed
-     * by the pure table in [SecondLineDiff] over `(obs.sentSecondLine,
-     * target.snapshot.secondLine)`. That cache is the *presence* signal 鈥?it
-     * must satisfy `sentSecondLine != null <=> secondLineId != 0` (see
-     * [SecondLineDiff]) 鈥?so every branch advances the entity id and the cache
-     * together, only after the packets were actually delivered. A failed send
-     * leaves the cache untouched and queues the pair in the pending-resend
-     * set (L1): `publishIfChanged` cannot be relied on to retry, because it
-     * re-pushes only on *content* changes.
-     *
-     * Target-side slot (`target.labelIds.secondLineId`) is allocated on first
-     * need (here or in [spawnLabels]) and freed by the first observer whose
-     * removal drops it, balancing the `virtualEntities` gauge exactly once
-     * per allocation. Reusing a still-allocated slot id is intentional: the
-     * ADD branch always sends a fresh AddEntity, and the client replaces a
-     * pre-existing entity of the same id (verified `ClientLevel.addEntity`),
-     * so a reused id can never reference an entity any client deleted.
-     */
+    /** Reconcile all configured lines for one observer. */
     private fun pushSnapshotToObserver(
         listener: ServerGamePacketListenerImpl,
         state: ConnectionRenderState,
         target: TargetRenderState,
     ) {
-        val settings = this.settings
         val obs = state.targets[target.uuid] ?: return
         if (obs.worldGeneration != state.worldGeneration) return
-        val modeChanged = obs.customMode != (target.snapshot.headLines != null)
-        val firstChanged = obs.sentFirstLine != target.snapshot.firstLine || modeChanged
-        val secondBefore = obs.sentSecondLine
-        val secondNow = if (target.snapshot.headLines == null) target.snapshot.secondLine else null
-        if (firstChanged) {
-            if (sendContent(listener, obs, target, listOf(LabelLayer.FIRST_FOREGROUND, LabelLayer.FIRST_BACKGROUND))) {
-                obs.customMode = target.snapshot.headLines != null
-            }
-        }
-        when (SecondLineDiff.actionOf(secondBefore, secondNow)) {
-            SecondLineAction.ADD -> {
-                // Spawn second-line entity, full metadata, then remount.
-                val player = server?.playerList?.getPlayer(target.uuid)
-                    ?: return // target offline; nothing to mount on
-                val level: ServerLevel = player.level()
-                if (target.labelIds.allocateSecondLine({ level.getNextEntityId() })) {
-                    RenderDiagnostics.virtualEntities.incrementAndGet()
-                }
-                val position = player.position()
-                try {
-                    sendPacket(
-                        listener,
-                        ClientboundAddEntityPacket(
-                            target.labelIds.secondLineId,
-                            target.labelIds.secondLineUuid,
-                            position.x,
-                            position.y,
-                            position.z,
-                            0f,
-                            0f,
-                            EntityTypes.TEXT_DISPLAY,
-                            0,
-                            Vec3.ZERO,
-                            0.0,
-                        ),
-                    )
-                    RenderDiagnostics.entitiesSent.incrementAndGet()
-                    sendPacket(
-                        listener,
-                        ClientboundSetEntityDataPacket(
-                            target.labelIds.secondLineId,
-                            DisplayMetadata.fullValues(LabelLayer.SECOND_LINE, target.snapshot, target.sneaking, settings),
-                        ),
-                    )
-                    obs.secondLineId = target.labelIds.secondLineId
-                    obs.sentSecondLineOffset = settings.secondLineOffset
-                    val live = player.passengers.map { it.id }
-                    if (sendMergedPassengers(listener, obs, live)) {
-                        // Presence cache advances only after the whole
-                        // spawn *including the mount* was delivered; on
-                        // failure it stays null so the next publish
-                        // retries this branch (with the same slot id).
-                        obs.lastRealPassengers = live
-                        obs.sentSecondLine = secondNow
-                    } else {
-                        // Audit #6: the mount packet failed after the
-                        // AddEntity was already delivered. Without a
-                        // mount the second-line entity never follows the
-                        // player, so treat this exactly like a
-                        // send failure: roll the spawn back and keep the
-                        // presence cache at null for a retry.
-                        rollbackSecondLineSpawn(listener, target, obs)
-                        // L1: sendMergedPassengers already queued the retry.
-                    }
-                } catch (t: Exception) {
-                    RenderDiagnostics.recordError("second line spawn", t)
-                    // The failure may have struck mid-sequence: an
-                    // AddEntity can already be on the wire with no
-                    // metadata/mount behind it. Best-effort removal
-                    // of the id; the slot stays allocated target-side
-                    // and the next publish re-spawns through this
-                    // branch with the same id.
-                    rollbackSecondLineSpawn(listener, target, obs)
-                    markResendPending(listener, target.uuid)
-                }
-            }
-            SecondLineAction.REMOVE -> {
-                // Remove from passenger list first, then remove entity.
-                val removed = obs.secondLineId
-                try {
-                    obs.secondLineId = 0 // liveLabelIds() must exclude it for the remount below
-                    if (sendMergedPassengers(listener, obs, obs.lastRealPassengers)) {
-                        sendPacket(listener, ClientboundRemoveEntitiesPacket(removed))
-                        obs.sentSecondLine = null
-                        // The first observer whose removal drops the shared
-                        // slot also balances the virtualEntities gauge;
-                        // later observers see id 0 != removed and skip.
-                        if (target.labelIds.secondLineId == removed) {
-                            target.labelIds.secondLineId = 0
-                            RenderDiagnostics.virtualEntities.decrementAndGet()
-                        }
-                    } else {
-                        // Remount undelivered: keep the id handle and
-                        // the presence cache paired so the next publish
-                        // retries the removal instead of leaving a dead
-                        // passenger id inside the client's mount list.
-                        obs.secondLineId = removed
-                        // L1: sendMergedPassengers already queued the retry.
-                    }
-                } catch (t: Exception) {
-                    RenderDiagnostics.recordError("second line removal", t)
-                    // Keep the id handle and the presence cache: the
-                    // removal may not have been delivered, and the
-                    // next publish must retry this branch rather than
-                    // lose the entity id. A retried RemoveEntities is
-                    // a client-side no-op when it did arrive.
-                    obs.secondLineId = removed
-                    markResendPending(listener, target.uuid)
-                }
-            }
-            SecondLineAction.UPDATE -> {
-                sendContent(listener, obs, target, listOf(LabelLayer.SECOND_LINE))
-            }
-            SecondLineAction.NONE -> {}
-        }
-        server?.playerList?.getPlayer(target.uuid)?.let { syncCustomLines(listener, obs, target, it) }
+        val player = server?.playerList?.getPlayer(target.uuid) ?: return
+        syncLines(listener, obs, target, player)
     }
 
     // =================================================================

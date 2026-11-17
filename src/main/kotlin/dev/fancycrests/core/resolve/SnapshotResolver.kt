@@ -3,7 +3,6 @@ package dev.fancycrests.core.resolve
 import dev.fancycrests.api.DisplaySnapshot
 import dev.fancycrests.api.HeadDisplayChannel
 import dev.fancycrests.api.HeadLine
-import dev.fancycrests.api.PermissionVerdict
 import dev.fancycrests.api.PlaceholderRequest
 import dev.fancycrests.api.PlayerTitleState
 import dev.fancycrests.api.TitleId
@@ -11,11 +10,9 @@ import dev.fancycrests.core.ServerAdapter
 import dev.fancycrests.core.catalog.CatalogService
 import dev.fancycrests.core.config.FancyCrestsConfig
 import dev.fancycrests.core.config.LegacyTextParser
-import dev.fancycrests.core.config.SecondLineRuleConfig
 import dev.fancycrests.core.config.TemplateSegment
 import dev.fancycrests.core.config.TemplateSegmentConfig
 import dev.fancycrests.core.config.TemplateSegmentType
-import dev.fancycrests.core.permission.PermissionManager
 import dev.fancycrests.core.refresh.PlaceholderServiceImpl
 import dev.fancycrests.core.refresh.TemplateEngine
 import java.util.UUID
@@ -24,10 +21,8 @@ import net.minecraft.network.chat.Component
 
 /** Structured resolution result for one target (no per-observer text). */
 data class ResolvedDisplay(
-    val firstLine: Component,
-    val secondLine: Component?,
-    val matchedRuleId: String?,
-    val headLines: List<HeadLine>? = null,
+    val displayName: Component,
+    val headLines: List<HeadLine>,
 )
 
 /**
@@ -44,71 +39,30 @@ data class PublishedPlayerView(
     val snapshot: DisplaySnapshot?,
 )
 
-/**
- * Assembles the observer-independent display of one player.
- *
- * First line: walks the admin template segments in order. Empty segments
- * produce nothing (no stray separators); every fragment keeps its own style —
- * titles come from the catalog as independent Components and separators are
- * separate components, so styles never bleed between fragments. Nothing is
- * flattened to plain text on the way.
- *
- * Second line: rules sorted by priority descending, ties broken by stable
- * ascending id; the first rule whose condition matches wins. Conditions
- * are `dimension` and `permission` (AND). No match → null. The rule template
- * is rendered through the shared [TemplateEngine]: static text keeps the P2
- * [LegacyTextParser] semantics, `%fancycrests:key%` tokens resolve through
- * the placeholder service (P3).
- *
- * Effective display name: the nickname, or the current GameProfile name
- * (provided by the caller via [ServerAdapter.profileName]).
- */
 class SnapshotResolver(
     private val catalog: CatalogService,
-    private val permissions: PermissionManager,
     private val configProvider: () -> FancyCrestsConfig,
     private val templateEngine: TemplateEngine = TemplateEngine(PlaceholderServiceImpl()),
 ) {
 
-    fun resolve(state: PlayerTitleState, profileName: String, dimensionKey: String?): ResolvedDisplay =
-        resolveFor(channelTemplate = null, state = state, profileName = profileName, dimensionKey = dimensionKey)
+    fun resolve(state: PlayerTitleState, profileName: String): ResolvedDisplay =
+        resolveFor(channelTemplate = null, state = state, profileName = profileName, includeHeadLines = true)
 
-    /**
-     * Channel-aware resolution (review IV): [channelTemplate] overrides the
-     * global `displayTemplate` for one export channel.
-     *
-     *  - `null` = not configured → the global template is used (identical
-     *    to [resolve]);
-     *  - an **empty list** = configured empty → the first line is an empty
-     *    component: the head channel renders an empty first line (only the
-     *    second line, if any, shows), while the chat and tab channels treat
-     *    the null-vs-empty distinction upstream (vanilla sender name / no
-     *    tab override);
-     *  - a non-empty list → rendered with the same rules as the global
-     *    template, plus the per-segment [TemplateSegmentConfig.segmentSeparator]:
-     *    separators **between segments** use `segmentSeparator ?: separator`
-     *    of the *preceding* segment, separators **between titles inside one
-     *    segment** always use that segment's `separator` (the global
-     *    [TemplateSegment] has no `segmentSeparator`, so its inter-segment
-     *    behaviour is unchanged).
-     */
     fun resolveFor(
         channelTemplate: List<TemplateSegmentConfig>?,
         state: PlayerTitleState,
         profileName: String,
-        dimensionKey: String?,
         includeHeadLines: Boolean = false,
         previousHeadLines: List<HeadLine>? = null,
         refreshHeadLines: Set<Int>? = null,
     ): ResolvedDisplay {
         val config = configProvider()
         val effectiveName = state.nickname ?: profileName
-        val firstLine = when (channelTemplate) {
+        val displayName = when (channelTemplate) {
             null -> buildDisplayName(config.displayTemplate, state, catalog, effectiveName)
             else -> buildDisplayNameFromConfig(channelTemplate, state, catalog, effectiveName)
         }
-        val secondLine = matchSecondLine(config.sortedSecondLineRules(), state.uuid, dimensionKey)
-        val headLines = if (includeHeadLines) config.nametagLines?.mapIndexed { index, line ->
+        val headLines = if (includeHeadLines) config.nametagLines.mapIndexed { index, line ->
             val previous = previousHeadLines?.getOrNull(index)
             if (refreshHeadLines != null && index !in refreshHeadLines && previous != null) {
                 previous
@@ -117,39 +71,15 @@ class SnapshotResolver(
                     templateEngine.renderWithOverrides(
                         line.content,
                         PlaceholderRequest(state.uuid, observer = null),
-                        mapOf("display" to firstLine, "belowname" to (secondLine?.second ?: Component.empty())),
+                        mapOf("display" to displayName),
                     ).component,
                     line.seeThrough,
                     line.selfVisible,
                 )
             }
-        } else null
-        return ResolvedDisplay(
-            firstLine = firstLine,
-            secondLine = secondLine?.second,
-            matchedRuleId = secondLine?.first?.id,
-            headLines = headLines,
-        )
+        } else emptyList()
+        return ResolvedDisplay(displayName, headLines)
     }
-
-    /** The rule that would currently match [uuid], without rendering it. */
-    fun matchedRule(uuid: UUID, dimensionKey: String?): SecondLineRuleConfig? {
-        for (rule in configProvider().sortedSecondLineRules()) {
-            val condition = rule.condition ?: return rule
-            if (condition.dimension != null && condition.dimension != dimensionKey) continue
-            if (condition.permission != null &&
-                permissions.check(uuid, condition.permission) != PermissionVerdict.ALLOW
-            ) {
-                continue
-            }
-            return rule
-        }
-        return null
-    }
-
-    // ------------------------------------------------------------------
-    // First line
-    // ------------------------------------------------------------------
 
     private data class RenderedSegment(val component: Component, val separator: Component?)
 
@@ -251,33 +181,6 @@ class SnapshotResolver(
         return LegacyTextParser.parse(style + text)
     }
 
-    // ------------------------------------------------------------------
-    // Second line
-    // ------------------------------------------------------------------
-
-    /** Returns the first matching rule plus its rendered template, or null. */
-    internal fun matchSecondLine(
-        sortedRules: List<SecondLineRuleConfig>,
-        uuid: UUID,
-        dimensionKey: String?,
-    ): Pair<SecondLineRuleConfig, Component>? {
-        for (rule in sortedRules) {
-            val condition = rule.condition
-            if (condition != null) {
-                if (condition.dimension != null && condition.dimension != dimensionKey) continue
-                if (condition.permission != null &&
-                    permissions.check(uuid, condition.permission) != PermissionVerdict.ALLOW
-                ) {
-                    continue
-                }
-            }
-            val rendered = templateEngine.withSecondLineResolution(uuid) {
-                templateEngine.render(rule.template, PlaceholderRequest(uuid, observer = null))
-            }
-            return rule to rendered.component
-        }
-        return null
-    }
 }
 
 /**
@@ -312,8 +215,7 @@ class SnapshotPublisher(
      *
      * The head channel resolves with `channels.headRenderTemplate` when
      * configured (null = global template; an explicitly empty list renders
-     * an empty first line, review IV — the snapshot is still published so
-     * the render layer swaps the previous text for the empty one).
+     * an empty display name).
      */
     fun publish(state: PlayerTitleState) {
         val profileName = currentProfileName(state.uuid)
@@ -324,7 +226,6 @@ class SnapshotPublisher(
             configProvider().channels.headRenderTemplate,
             state,
             profileName,
-            adapter.dimensionKey(state.uuid),
             includeHeadLines = true,
         )
         publishResolved(state.uuid, profileName, state, resolved)
@@ -333,7 +234,7 @@ class SnapshotPublisher(
     /**
      * Periodic re-resolution used by the refresh scheduler: resolves the
      * current state and publishes only when the resolved content actually
-     * changed (first line, second line or matched rule). Returns true when a
+     * changed. Returns true when a
      * new snapshot was published. Resolves through the head channel's
      * template override like [publish].
      */
@@ -344,16 +245,13 @@ class SnapshotPublisher(
             configProvider().channels.headRenderTemplate,
             state,
             profileName,
-            adapter.dimensionKey(state.uuid),
             includeHeadLines = true,
             previousHeadLines = views[state.uuid]?.snapshot?.headLines,
             refreshHeadLines = refreshHeadLines,
         )
         val previous = views[state.uuid]?.snapshot
         if (previous != null &&
-            previous.firstLine == resolved.firstLine &&
-            previous.secondLine == resolved.secondLine &&
-            previous.matchedSecondLineRuleId == resolved.matchedRuleId &&
+            previous.displayName == resolved.displayName &&
             previous.headLines == resolved.headLines &&
             previous.showOwnNametag == showOwnNametag(state.uuid)
         ) {
@@ -397,9 +295,7 @@ class SnapshotPublisher(
         val version = versions.merge(uuid, 1L, Long::plus) ?: 1L
         val snapshot = DisplaySnapshot(
             target = uuid,
-            firstLine = resolved.firstLine,
-            secondLine = resolved.secondLine,
-            matchedSecondLineRuleId = resolved.matchedRuleId,
+            displayName = resolved.displayName,
             version = version,
             resolvedAtTick = adapter.currentTick(),
             headLines = resolved.headLines,

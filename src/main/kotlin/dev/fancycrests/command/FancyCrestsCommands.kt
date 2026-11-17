@@ -384,25 +384,12 @@ object FancyCrestsCommands {
         val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
         val state = core.selectionService.stateOf(target.uuid)
         val profileName = core.serverAdapter.profileName(target.uuid) ?: "Unknown"
-        val dimension = core.serverAdapter.dimensionKey(target.uuid)
-        val resolved = core.snapshotResolver.resolve(state, profileName, dimension)
-
         source.success("Preview for ${target.displayName} (${target.uuid}):")
-        source.success(
-            Component.literal("  First line: ").append(resolved.firstLine.copy()),
-        )
-        if (resolved.secondLine != null) {
-            source.success(
-                Component.literal("  Second line (rule '${resolved.matchedRuleId}'): ")
-                    .append(resolved.secondLine.copy()),
-            )
-        } else {
-            source.success("  Second line: (no rule matched)")
-        }
         val head = core.snapshotResolver.resolveFor(
-            core.configService.current.channels.headRenderTemplate, state, profileName, dimension, includeHeadLines = true,
+            core.configService.current.channels.headRenderTemplate, state, profileName, includeHeadLines = true,
         )
-        head.headLines?.forEachIndexed { index, line ->
+        source.success(Component.literal("  Display name: ").append(head.displayName.copy()))
+        head.headLines.forEachIndexed { index, line ->
             source.success(
                 Component.literal("  Head line ${index + 1} (seeThrough=${line.seeThrough}, selfVisible=${line.selfVisible}): ")
                     .append(line.text.copy()),

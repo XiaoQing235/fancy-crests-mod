@@ -33,7 +33,7 @@ interface PlaceholderResolver {
 
 /**
  * Registry of built-in placeholders, shared by the internal template engine
- * (second-line rules) and external export adapters (Text Placeholder API, ...).
+ * (nametag templates) and external export adapters (Text Placeholder API, ...).
  * Register/unregister happen on the main thread; resolve may be called async.
  */
 interface PlaceholderService {
@@ -54,8 +54,5 @@ object StandardPlaceholders {
     /** Effective display name: nickname if set, else current GameProfile name. */
     val NICKNAME = PlaceholderKey("nickname")
 
-    /** Resolved second line from admin rules; empty if none. */
-    val BELOWNAME = PlaceholderKey("belowname")
-
-    val ALL = listOf(PREFIX, SUFFIX, NICKNAME, BELOWNAME)
+    val ALL = listOf(PREFIX, SUFFIX, NICKNAME)
 }

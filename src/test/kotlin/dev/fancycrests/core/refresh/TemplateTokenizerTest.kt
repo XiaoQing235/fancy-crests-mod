@@ -23,9 +23,9 @@ class TemplateTokenizerTest {
                 Segment.Static("§7Hello "),
                 Segment.Placeholder("nickname"),
                 Segment.Static(" §8— "),
-                Segment.Placeholder("belowname"),
+                Segment.Placeholder("prefix"),
             ),
-            TemplateTokenizer.tokenize("§7Hello %fancycrests:nickname% §8— %fancycrests:belowname%"),
+            TemplateTokenizer.tokenize("§7Hello %fancycrests:nickname% §8— %fancycrests:prefix%"),
         )
     }
 

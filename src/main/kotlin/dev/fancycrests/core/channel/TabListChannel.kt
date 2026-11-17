@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 import net.minecraft.network.chat.Component
 
 /**
- * Tab-list channel: shows each online player's resolved first line as the
+ * Tab-list channel: shows each online player's resolved display name as the
  * tab-list display name (prefixes + effective name + suffixes).
  *
  * 26.2 has no `ServerPlayer.setTabListDisplayName`; the override is applied
@@ -22,7 +22,7 @@ import net.minecraft.network.chat.Component
  */
 class TabListChannel(
     private val adapter: ServerAdapter,
-    private val firstLineOf: (UUID) -> Component?,
+    private val displayNameOf: (UUID) -> Component?,
 ) {
 
     @Volatile
@@ -44,7 +44,7 @@ class TabListChannel(
      * Re-applies the override of every online player with a fresh resolve.
      * Unlike [enable] — a deliberate no-op while already enabled — this
      * refreshes the displayed text itself, so a config reload that changed
-     * title texts or the first-line template while the channel stayed
+     * title texts or the display-name template while the channel stayed
      * enabled does not leave the whole tab list on stale text (audit #6b).
      */
     fun reapplyAll() {
@@ -81,7 +81,7 @@ class TabListChannel(
     /** (Re-)applies the override for [uuid]; clears it when there is no fancy content. */
     fun applyTo(uuid: UUID) {
         if (!enabled) return
-        val line = firstLineOf(uuid)
+        val line = displayNameOf(uuid)
         if (line == null) {
             if (overridden.remove(uuid)) {
                 adapter.broadcastTabListDisplayName(uuid, null)

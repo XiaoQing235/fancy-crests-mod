@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
  */
 class StrictIntegerFieldsTest {
 
-    private fun service(): ConfigService = ConfigService(Path.of("fancycrests.json"), Executor {})
+    private fun service(): ConfigService = ConfigService(Path.of("config.yaml"), Executor {})
 
     private fun errorsFor(json: String): List<ConfigError> = try {
         service().parseConfig(JsonParser.parseString(json).asJsonObject)
@@ -40,8 +40,8 @@ class StrictIntegerFieldsTest {
             """{"equipment": {"maxPrefixes": 3.9}}""" to "equipment.maxPrefixes",
             """{"nickname": {"maxLength": 16.5}}""" to "nickname.maxLength",
             """{"nickname": {"minLength": 1.25}}""" to "nickname.minLength",
-            """{"secondLineRules": [{"id": "r", "priority": 0.5, "template": "x"}]}""" to
-                "secondLineRules[0].priority",
+            """{"nametag": {"lines": [{"content": "x", "refreshTicks": 0.5}]}}""" to
+                "nametag.lines[0].refreshTicks",
             """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d", "text": "x", "sortOrder": 2.75}]}""" to
                 "titles[0].sortOrder",
         )) {

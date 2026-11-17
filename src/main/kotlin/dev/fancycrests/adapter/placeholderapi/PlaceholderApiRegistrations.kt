@@ -19,11 +19,11 @@ import java.util.concurrent.ConcurrentHashMap
  * standard placeholders. Registers one server placeholder per
  * [dev.fancycrests.api.StandardPlaceholders] entry as
  * `fancycrests:<key>` — i.e. `%fancycrests:prefix%`, `%fancycrests:suffix%`,
- * `%fancycrests:nickname%`, `%fancycrests:belowname%`.
+ * `%fancycrests:nickname%`.
  *
  * Semantics come exclusively from the injected
  * [dev.fancycrests.api.PlaceholderService] (frozen api contract): joined
- * equipped prefixes/suffixes, effective display name, resolved second line;
+ * equipped prefixes/suffixes, effective display name;
  * empty when there is nothing to show. This adapter only translates values
  * and never fabricates data.
  *

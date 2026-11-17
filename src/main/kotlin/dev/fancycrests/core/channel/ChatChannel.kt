@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer
 
 /**
  * Chat channel: decorates the *sender display name* of player chat with the
- * resolved first line (prefixes + effective name + suffixes, per the admin
+ * resolved display name (prefixes + effective name + suffixes, per the admin
  * template) while leaving the message text and its signatures untouched.
  *
  * Implementation note (26.2 API reality): the vanilla chat line renders as
@@ -19,7 +19,7 @@ import net.minecraft.server.level.ServerPlayer
  * message API's allow hook: cancel the vanilla broadcast and re-broadcast the
  * identical [net.minecraft.network.chat.PlayerChatMessage] (signatures,
  * decorated unsigned content and filter state preserved) with a custom
- * `ChatType.Bound` built from the first-line component. `ChatType.Bound` is a
+ * `ChatType.Bound` built from the display-name component. `ChatType.Bound` is a
  * public record and `PlayerList.broadcastChatMessage(message, sender, bound)`
  * is public, so no mixin is needed.
  *
@@ -54,7 +54,7 @@ import net.minecraft.server.level.ServerPlayer
  * in an ALLOW handler must therefore be idempotent; this is the documented
  * cost of name decoration via the message API's allow hook.
  */
-class ChatChannel(private val firstLineOf: (UUID) -> Component?) {
+class ChatChannel(private val displayNameOf: (UUID) -> Component?) {
 
     @Volatile
     var enabled: Boolean = false
@@ -77,9 +77,9 @@ class ChatChannel(private val firstLineOf: (UUID) -> Component?) {
      */
     internal fun allowChatMessage(message: PlayerChatMessage, sender: ServerPlayer): Boolean {
         if (!enabled || rebroadcasting) return true
-        val firstLine = firstLineOf(sender.gameProfile.id()) ?: return true
+        val displayName = displayNameOf(sender.gameProfile.id()) ?: return true
         val server = sender.level().getServer()
-        val bound = ChatType.bind(ChatType.CHAT, server.registryAccess(), firstLine)
+        val bound = ChatType.bind(ChatType.CHAT, server.registryAccess(), displayName)
         // Cancel first, replay later: the deferral guarantees the outer
         // event chain has concluded before our broadcast re-enters it.
         // The guard is set inside the task because the deferred

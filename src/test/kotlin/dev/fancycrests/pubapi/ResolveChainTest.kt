@@ -44,10 +44,10 @@ class ResolveChainTest {
 
     @Test
     fun `exit restores reentry`() {
-        ResolveChain.enter("fancycrests:belowname")
-        ResolveChain.exit("fancycrests:belowname")
-        assertTrue(ResolveChain.enter("fancycrests:belowname"))
-        ResolveChain.exit("fancycrests:belowname")
+        ResolveChain.enter("fancycrests:prefix")
+        ResolveChain.exit("fancycrests:prefix")
+        assertTrue(ResolveChain.enter("fancycrests:prefix"))
+        ResolveChain.exit("fancycrests:prefix")
         assertEquals(0, ResolveChain.depth())
     }
 }

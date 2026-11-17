@@ -15,7 +15,7 @@ class TitleSlotValidationTest {
     @Test
     fun `a title without a slot fails the whole configuration`() {
         val dir = Files.createTempDirectory("fancycrests-slot-")
-        val file = dir.resolve("fancycrests.json")
+        val file = dir.resolve("config.yaml")
         Files.writeString(
             file,
             """
@@ -46,7 +46,7 @@ class TitleSlotValidationTest {
     @Test
     fun `a valid slot keeps the title`() {
         val dir = Files.createTempDirectory("fancycrests-slot-ok-")
-        val file = dir.resolve("fancycrests.json")
+        val file = dir.resolve("config.yaml")
         Files.writeString(
             file,
             """

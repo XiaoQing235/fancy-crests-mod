@@ -9,8 +9,8 @@ import dev.fancycrests.core.TestFixtures
 import dev.fancycrests.core.catalog.CatalogService
 import dev.fancycrests.core.config.ChannelsConfig
 import dev.fancycrests.core.config.FancyCrestsConfig
-import dev.fancycrests.core.config.SecondLineCondition
-import dev.fancycrests.core.config.SecondLineRuleConfig
+import dev.fancycrests.core.config.NamedConditionConfig
+import dev.fancycrests.core.config.NametagLineConfig
 import dev.fancycrests.core.event.TitleEventBus
 import dev.fancycrests.core.permission.PermissionManager
 import dev.fancycrests.core.refresh.PlaceholderServiceImpl
@@ -69,7 +69,7 @@ class ChannelManagerTabSyncTest {
     private fun create(config: FancyCrestsConfig) {
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter)
-        resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl(), conditions = { config.conditions }, playerDimension = adapter::dimensionKey))
         publisher = SnapshotPublisher(resolver, adapter, { config }, { channel })
         manager = ChannelManager(
             adapter = adapter,
@@ -89,18 +89,10 @@ class ChannelManagerTabSyncTest {
                 tabList = true,
                 placeholdersExport = false,
             ),
-            secondLineRules = if (withRule) {
-                listOf(
-                    SecondLineRuleConfig(
-                        id = "nether-info",
-                        priority = 10,
-                        condition = SecondLineCondition(dimension = "minecraft:the_nether", permission = null),
-                        template = "Nether visitor",
-                    ),
-                )
-            } else {
-                emptyList()
-            },
+            conditions = if (withRule) mapOf("nether" to NamedConditionConfig(
+                listOf("%player:dimension%=minecraft:the_nether"), false, "Nether visitor", "",
+            )) else emptyMap(),
+            nametagLines = if (withRule) listOf(NametagLineConfig("%condition:nether%", false, 20, false)) else emptyList(),
         )
     }
 
@@ -156,25 +148,23 @@ class ChannelManagerTabSyncTest {
     fun `a dimension change republishes only real content changes`() {
         create(tabConfig(withRule = true))
 
-        // Overworld: no rule matches; the initial publish carries no second line.
+        // Overworld: the condition produces an empty line.
         publisher.publish(stateOf(alice))
-        assertEquals(null, publisher.latestView(alice)?.snapshot?.secondLine)
+        assertEquals("", publisher.latestView(alice)?.snapshot?.headLines?.single()?.text?.string)
 
         // Alice moves to the nether (the adapter already reports the new
         // dimension when the fabric event fires): the rule now matches and
-        // the snapshot must be republished with a second line.
+        // the snapshot must be republished with the changed line.
         adapter.dimension = "minecraft:the_nether"
         manager.onPlayerChangedDimension(alice)
         val netherSnapshot = channel.snapshots.last()
         assertEquals(alice, netherSnapshot.target)
-        assertNotNull(netherSnapshot.secondLine, "the dimension rule must produce a second line")
-        assertEquals("nether-info", netherSnapshot.matchedSecondLineRuleId)
+        assertEquals("Nether visitor", netherSnapshot.headLines.single().text.string)
 
         // Moving back clears the line again...
         adapter.dimension = "minecraft:overworld"
         manager.onPlayerChangedDimension(alice)
-        assertNull(channel.snapshots.last().secondLine, "leaving the dimension must clear the second line")
-        assertNull(channel.snapshots.last().matchedSecondLineRuleId)
+        assertEquals("", channel.snapshots.last().headLines.single().text.string)
 
         // ...and an idempotent re-fire without a change publishes nothing.
         val published = channel.snapshots.size

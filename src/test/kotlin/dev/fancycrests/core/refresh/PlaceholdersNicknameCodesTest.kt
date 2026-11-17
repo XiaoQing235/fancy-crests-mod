@@ -32,7 +32,6 @@ class PlaceholdersNicknameCodesTest {
         val engine = TemplateEngine(service)
         registerStandardPlaceholders(
             service = service,
-            engine = engine,
             stateOf = stateOf,
             viewOf = viewOf,
             catalogOf = { catalog },

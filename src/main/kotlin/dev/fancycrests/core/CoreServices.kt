@@ -157,7 +157,6 @@ class CoreServices(
         permissionManager = PermissionManager(adapter, listOf(builtInBackend)) { node ->
             val config = configService.current
             config.titles.any { it.permission == node } ||
-                config.secondLineRules.any { it.condition?.permission == node } ||
                 config.conditions.values.any { condition ->
                     condition.conditions.any { dev.fancycrests.core.refresh.ConditionExpressions.permission(it) == node }
                 }
@@ -172,8 +171,9 @@ class CoreServices(
             playerName = adapter::profileName,
             external = adapter::externalPlaceholder,
             hasPermission = { uuid, node -> permissionManager.check(uuid, node) == dev.fancycrests.api.PermissionVerdict.ALLOW },
+            playerDimension = adapter::dimensionKey,
         )
-        snapshotResolver = SnapshotResolver(catalogService, permissionManager, { configService.current }, templateEngine)
+        snapshotResolver = SnapshotResolver(catalogService, { configService.current }, templateEngine)
         snapshotPublisher = SnapshotPublisher(
             snapshotResolver,
             adapter,
@@ -185,7 +185,6 @@ class CoreServices(
         // state lookup defers to selectionService, which is created below.
         dev.fancycrests.core.refresh.registerStandardPlaceholders(
             service = placeholderService,
-            engine = templateEngine,
             stateOf = { uuid -> stateOfPlayer(uuid) },
             viewOf = { uuid -> snapshotPublisher.latestView(uuid) },
             catalogOf = { catalogService },
@@ -238,11 +237,10 @@ class CoreServices(
         // Config replacement cascades: catalog swap, grants, online recheck.
         configService.addOnReplaced { newConfig -> onConfigReplaced(newConfig) }
 
-        // ---- dynamic second line & export channels (P3) ----------------
+        // ---- nametag refresh & export channels ------------------------
         refreshScheduler = dev.fancycrests.core.refresh.RefreshScheduler(
             adapter = adapter,
             configProvider = { configService.current },
-            resolver = snapshotResolver,
             stateOf = { uuid -> stateOfPlayer(uuid) },
             publisher = snapshotPublisher,
         )

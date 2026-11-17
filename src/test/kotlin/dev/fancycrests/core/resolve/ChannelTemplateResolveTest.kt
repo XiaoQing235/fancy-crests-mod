@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Review IV: per-channel first-line templates ([SnapshotResolver.resolveFor])
+ * Review IV: per-channel display-name templates ([SnapshotResolver.resolveFor])
  * and the two-level separator semantics — titles *within* a segment are
  * joined by `separator`, *between* segments by the preceding segment's
  * `segmentSeparator ?: separator`.
@@ -44,7 +44,6 @@ class ChannelTemplateResolveTest {
 
     private fun resolverOf(cfg: dev.fancycrests.core.config.FancyCrestsConfig) = SnapshotResolver(
         CatalogService(cfg.toTitleDefinitions()),
-        PermissionManager(adapter),
         { cfg },
         TemplateEngine(PlaceholderServiceImpl()),
     )
@@ -60,22 +59,22 @@ class ChannelTemplateResolveTest {
     fun `null channel template falls back to the global template`() {
         val cfg = config()
         val resolver = resolverOf(cfg)
-        val viaChannel = resolver.resolveFor(null, state(), "Bob", "minecraft:overworld")
-        val global = resolver.resolve(state(), "Bob", "minecraft:overworld")
-        assertEquals(global.firstLine, viaChannel.firstLine)
-        assertEquals("[p1],[p2],Bob[s1]", viaChannel.firstLine.string)
+        val viaChannel = resolver.resolveFor(null, state(), "Bob")
+        val global = resolver.resolve(state(), "Bob")
+        assertEquals(global.displayName, viaChannel.displayName)
+        assertEquals("[p1],[p2],Bob[s1]", viaChannel.displayName.string)
     }
 
     @Test
-    fun `an empty channel template renders an empty first line component`() {
+    fun `an empty channel template renders an empty display name component`() {
         val cfg = config()
         val resolver = resolverOf(cfg)
-        val resolved = resolver.resolveFor(emptyList(), state(), "Bob", "minecraft:overworld")
+        val resolved = resolver.resolveFor(emptyList(), state(), "Bob")
         // Empty component: no siblings, empty plain text — the head channel
-        // renders a blank first line (only the second line, if any).
-        assertEquals("", resolved.firstLine.string)
-        assertTrue(resolved.firstLine.siblings.isEmpty())
-        assertEquals(net.minecraft.network.chat.Component.empty(), resolved.firstLine)
+        // renders a blank display name (only the nametag line, if any).
+        assertEquals("", resolved.displayName.string)
+        assertTrue(resolved.displayName.siblings.isEmpty())
+        assertEquals(net.minecraft.network.chat.Component.empty(), resolved.displayName)
     }
 
     @Test
@@ -87,8 +86,8 @@ class ChannelTemplateResolveTest {
             TemplateSegmentConfig(TemplateSegmentType.SUFFIXES, separator = "+"),
             TemplateSegmentConfig(TemplateSegmentType.NAME, separator = ""),
         )
-        val resolved = resolver.resolveFor(override, state(), "Bob", "minecraft:overworld")
-        assertEquals("[s1]+Bob", resolved.firstLine.string)
+        val resolved = resolver.resolveFor(override, state(), "Bob")
+        assertEquals("[s1]+Bob", resolved.displayName.string)
     }
 
     // ------------------------------------------------------------------
@@ -117,21 +116,21 @@ class ChannelTemplateResolveTest {
     fun `null segmentSeparator falls back to the segment separator between segments`() {
         val resolver = resolverOf(config())
         val template = matrixConfig(prefixSep = ",", prefixSegmentSep = null, nameSegmentSep = null)
-        val resolved = resolver.resolveFor(template, state(), "Bob", "minecraft:overworld")
+        val resolved = resolver.resolveFor(template, state(), "Bob")
         // prefixes->name uses PREFIXES' separator (fallback), name->suffixes
         // uses NAME's separator "" (i.e. none); trailing separators of the
         // last segment are never emitted.
-        assertEquals("[p1],[p2],Bob[s1]", resolved.firstLine.string)
+        assertEquals("[p1],[p2],Bob[s1]", resolved.displayName.string)
     }
 
     @Test
     fun `segmentSeparator replaces the separator between segments only`() {
         val resolver = resolverOf(config())
         val template = matrixConfig(prefixSep = ",", prefixSegmentSep = " | ", nameSegmentSep = " # ")
-        val resolved = resolver.resolveFor(template, state(), "Bob", "minecraft:overworld")
+        val resolved = resolver.resolveFor(template, state(), "Bob")
         // Within the prefixes segment: ",". Between segments: the dedicated
         // segment separators.
-        assertEquals("[p1],[p2] | Bob # [s1]", resolved.firstLine.string)
+        assertEquals("[p1],[p2] | Bob # [s1]", resolved.displayName.string)
     }
 
     @Test
@@ -142,8 +141,8 @@ class ChannelTemplateResolveTest {
         // separator may appear where it would have stood.
         val template = matrixConfig(prefixSep = ",", prefixSegmentSep = " | ", nameSegmentSep = " # ")
         val noPrefixes = PlayerTitleState(uuid, emptyList(), listOf(TitleId("s1")), null, 0)
-        val resolved = resolver.resolveFor(template, noPrefixes, "Bob", "minecraft:overworld")
-        assertEquals("Bob # [s1]", resolved.firstLine.string)
+        val resolved = resolver.resolveFor(template, noPrefixes, "Bob")
+        assertEquals("Bob # [s1]", resolved.displayName.string)
     }
 
     @Test
@@ -159,15 +158,15 @@ class ChannelTemplateResolveTest {
             ),
             TemplateSegmentConfig(TemplateSegmentType.NAME, separator = ""),
         )
-        val resolved = resolver.resolveFor(template, state(), "Bob", "minecraft:overworld")
-        assertEquals("[p1],[p2] | Bob", resolved.firstLine.string)
-        val prefixPart = resolved.firstLine.siblings[0]
+        val resolved = resolver.resolveFor(template, state(), "Bob")
+        assertEquals("[p1],[p2] | Bob", resolved.displayName.string)
+        val prefixPart = resolved.displayName.siblings[0]
         // Both separator components were built by the same
         // separatorStyle + text parse the within-segment separator always
         // uses; the dedicated segment separator accepts the style prefix
         // too (and may embed its own codes that override it).
         val within = prefixPart.siblings[1] // between [p1] and [p2]
         assertEquals(LegacyTextParser.parse("&6,"), within)
-        assertEquals(LegacyTextParser.parse("&6&7 | "), resolved.firstLine.siblings[1])
+        assertEquals(LegacyTextParser.parse("&6&7 | "), resolved.displayName.siblings[1])
     }
 }

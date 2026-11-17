@@ -9,8 +9,8 @@ import dev.fancycrests.core.config.ChannelsConfig
 import dev.fancycrests.core.config.EquipmentConfig
 import dev.fancycrests.core.config.FancyCrestsConfig
 import dev.fancycrests.core.config.PermissionsConfig
-import dev.fancycrests.core.config.SecondLineCondition
-import dev.fancycrests.core.config.SecondLineRuleConfig
+import dev.fancycrests.core.config.NamedConditionConfig
+import dev.fancycrests.core.config.NametagLineConfig
 import dev.fancycrests.core.config.TemplateSegment
 import dev.fancycrests.core.config.TemplateSegmentType
 import dev.fancycrests.core.permission.PermissionBackend
@@ -25,7 +25,7 @@ import kotlin.test.assertNull
 
 /**
  * Crash isolation of the tick-driven refresh: a permission backend throwing
- * inside matchedRule for one player must neither take down the tick handler
+ * while resolving one player must neither take down the tick handler
  * nor abort the refresh of the other players in the same group.
  */
 class RefreshSchedulerCrashSafetyTest {
@@ -75,15 +75,10 @@ class RefreshSchedulerCrashSafetyTest {
         nickname = TestFixtures.config().nickname,
         permissions = PermissionsConfig(emptyMap()),
         displayTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
-        secondLineRules = listOf(
-            SecondLineRuleConfig(
-                id = "dyn",
-                priority = 10,
-                condition = SecondLineCondition(dimension = null, permission = "fancycrests.dyn"),
-                template = "%fancycrests:belowname%",
-                refreshTicks = 20,
-            ),
-        ),
+        conditions = mapOf("allowed" to NamedConditionConfig(
+            listOf("permission:fancycrests.dyn"), false, "allowed", "",
+        )),
+        nametagLines = listOf(NametagLineConfig("%condition:allowed%", false, 20, false)),
         render = TestFixtures.config().render,
         titles = emptyList(),
     )
@@ -94,13 +89,15 @@ class RefreshSchedulerCrashSafetyTest {
         val config = dynamicConfig()
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter, listOf(ThrowingBackend(failing)))
-        val engine = TemplateEngine(PlaceholderServiceImpl())
-        val resolver = SnapshotResolver(catalog, permissions, { config }, engine)
+        val engine = TemplateEngine(
+            PlaceholderServiceImpl(), conditions = { config.conditions },
+            hasPermission = { uuid, node -> permissions.check(uuid, node) == PermissionVerdict.ALLOW },
+        )
+        val resolver = SnapshotResolver(catalog, { config }, engine)
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         val scheduler = RefreshScheduler(
             adapter = adapter,
             configProvider = { config },
-            resolver = resolver,
             stateOf = { uuid -> PlayerTitleState(uuid, emptyList(), emptyList(), null, 0) },
             publisher = publisher,
         )
@@ -110,7 +107,7 @@ class RefreshSchedulerCrashSafetyTest {
             // the tick handler would fail the test right here.
             repeat(25) { adapter.tick() }
             assertNotNull(publisher.latestView(healthy)?.snapshot, "the healthy player must have been refreshed")
-            assertNull(publisher.latestView(failing), "the failing player never publishes")
+            assertNull(publisher.latestView(failing)?.snapshot, "the failing player never publishes")
         } finally {
             scheduler.stop()
         }

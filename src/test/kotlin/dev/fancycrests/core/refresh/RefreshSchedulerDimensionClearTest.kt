@@ -8,8 +8,8 @@ import dev.fancycrests.core.config.ChannelsConfig
 import dev.fancycrests.core.config.EquipmentConfig
 import dev.fancycrests.core.config.FancyCrestsConfig
 import dev.fancycrests.core.config.PermissionsConfig
-import dev.fancycrests.core.config.SecondLineCondition
-import dev.fancycrests.core.config.SecondLineRuleConfig
+import dev.fancycrests.core.config.NamedConditionConfig
+import dev.fancycrests.core.config.NametagLineConfig
 import dev.fancycrests.core.config.TemplateSegment
 import dev.fancycrests.core.config.TemplateSegmentType
 import dev.fancycrests.core.permission.PermissionManager
@@ -23,14 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-/**
- * Audit #7 regression (scheduler half): refreshGroup skipped players whose
- * current dimension matches *no* rule (`matchedRule(...) ?: continue`), so
- * the second line published under the old dimension's rule survived the
- * dimension switch forever. The refresh must now take the publish path for
- * such players (re-resolve + publishIfChanged clears the stale line), while
- * players with no published view at all stay skipped (no busy work).
- */
+/** A dimension change refreshes and clears conditional line content. */
 class RefreshSchedulerDimensionClearTest {
 
     private val mover = UUID.randomUUID()
@@ -78,15 +71,10 @@ class RefreshSchedulerDimensionClearTest {
         nickname = TestFixtures.config().nickname,
         permissions = PermissionsConfig(emptyMap()),
         displayTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
-        secondLineRules = listOf(
-            SecondLineRuleConfig(
-                id = "nether-info",
-                priority = 10,
-                condition = SecondLineCondition(dimension = "minecraft:the_nether", permission = null),
-                template = "%fancycrests:belowname% Nether",
-                refreshTicks = 20,
-            ),
-        ),
+        conditions = mapOf("nether" to NamedConditionConfig(
+            listOf("%player:dimension%=minecraft:the_nether"), false, "Nether", "",
+        )),
+        nametagLines = listOf(NametagLineConfig("%condition:nether%", false, 20, false)),
         render = TestFixtures.config().render,
         titles = emptyList(),
     )
@@ -97,12 +85,11 @@ class RefreshSchedulerDimensionClearTest {
         val config = config()
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter)
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl(), conditions = { config.conditions }, playerDimension = adapter::dimensionKey))
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         scheduler = RefreshScheduler(
             adapter = adapter,
             configProvider = { config },
-            resolver = resolver,
             stateOf = { uuid -> PlayerTitleState(uuid, emptyList(), emptyList(), null, 0) },
             publisher = publisher,
         )
@@ -116,15 +103,14 @@ class RefreshSchedulerDimensionClearTest {
     }
 
     @Test
-    fun `leaving the rule's dimension clears the stale second line on the next refresh`() {
+    fun `leaving the dimension clears the conditional line on the next refresh`() {
         val publisher = create()
 
         // In the nether the rule matches: the first cycle publishes it.
         repeat(25) { adapter.tick() }
         val netherSnapshot = publisher.latestView(mover)?.snapshot
         assertNotNull(netherSnapshot, "the matching rule must be published")
-        assertEquals("nether-info", netherSnapshot.matchedSecondLineRuleId)
-        assertNotNull(netherSnapshot.secondLine)
+        assertEquals("Nether", netherSnapshot.headLines.single().text.string)
 
         // Dimension switch to a world no rule covers.
         dimensions[mover] = "minecraft:overworld"
@@ -132,17 +118,13 @@ class RefreshSchedulerDimensionClearTest {
 
         val cleared = publisher.latestView(mover)?.snapshot
         assertNotNull(cleared, "the player keeps a published view")
-        assertNull(cleared.secondLine, "the stale second line must be cleared, got ${cleared.secondLine}")
-        assertNull(cleared.matchedSecondLineRuleId)
+        assertEquals("", cleared.headLines.single().text.string)
     }
 
     @Test
-    fun `players without a published view and without a match are not resolved`() {
+    fun `a nonmatching condition publishes an empty line`() {
         val publisher = create()
-        // The bystander sits in the overworld from the very start: no rule
-        // matches and nothing was ever published — the refresh must skip it
-        // instead of re-resolving it every period.
         repeat(50) { adapter.tick() }
-        assertNull(publisher.latestView(bystander), "no view may be created for a never-matching player")
+        assertEquals("", publisher.latestView(bystander)?.snapshot?.headLines?.single()?.text?.string)
     }
 }

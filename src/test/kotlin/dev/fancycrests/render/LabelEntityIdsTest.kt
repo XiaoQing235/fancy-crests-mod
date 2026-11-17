@@ -1,86 +1,49 @@
 package dev.fancycrests.render
 
-import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import dev.fancycrests.api.HeadLine
+import dev.fancycrests.api.RenderOffset
+import java.util.UUID
+import net.minecraft.network.chat.Component
 
-/**
- * Target-side label slot lifecycle (render batch E1): ids are allocated from
- * the server's unified allocator once per cycle, reallocation only after
- * [LabelEntityIds.invalidate], and the `virtualEntities` gauge in
- * [RenderService] is balanced against exactly the transitions reported here
- * (`allocateFirstLine`/`allocateSecondLine` returning true, the second-line
- * free paths observing a non-zero id). A drift in this table is a drift in
- * the diagnostics gauge.
- */
 class LabelEntityIdsTest {
+    @Test
+    fun `observer state contains only actual configured line entities`() {
+        val observer = ObserverTargetState(UUID.randomUUID(), 10, 0)
+        assertTrue(observer.liveLabelIds().isEmpty())
+        observer.lines[4] = LineState(
+            123, HeadLine(Component.literal("line"), false, false), RenderOffset.ZERO, false, 48.0,
+        )
+        assertEquals(listOf(123), observer.liveLabelIds())
+        observer.lines.clear()
+        assertTrue(observer.liveLabelIds().isEmpty())
+    }
 
-    private fun allocator(): () -> Int {
+    @Test
+    fun `line ids are shared between observers and renewed after invalidation`() {
+        val ids = LabelEntityIds()
         var next = 100
-        return { next++ }
-    }
+        val allocate = { next++ }
+        try {
+            assertTrue(ids.lines.isEmpty())
+            val line = ids.line(0, allocate)
+            assertEquals(line, ids.line(0, allocate))
+            val another = ids.line(2, allocate)
+            assertEquals(3, ids.lines.size)
+            assertNotEquals(line.id, another.id)
+            assertNotEquals(line.uuid, another.uuid)
 
-    @Test
-    fun `first line allocates exactly once per cycle`() {
-        val ids = LabelEntityIds()
-        assertTrue(ids.allocateFirstLine(allocator()), "first allocation reports change")
-        val fg = ids.foregroundId
-        val bg = ids.backgroundId
-        assertNotEquals(fg, bg, "foreground and background must be distinct ids")
-
-        assertFalse(ids.allocateFirstLine(allocator()), "second call in the same cycle is a no-op")
-        assertEquals(fg, ids.foregroundId)
-        assertEquals(bg, ids.backgroundId)
-        assertTrue(ids.allocatedFirstLine)
-    }
-
-    @Test
-    fun `second line allocates once and reports true only when newly allocated`() {
-        val ids = LabelEntityIds()
-        assertTrue(ids.allocateSecondLine(allocator()))
-        val id = ids.secondLineId
-        val uuid = ids.secondLineUuid
-        assertNotEquals(0, id)
-
-        assertFalse(ids.allocateSecondLine(allocator()), "slot already allocated -> reuse, not reallocation")
-        assertEquals(id, ids.secondLineId, "reuse keeps the slot id (observers re-AddEntity it)")
-        assertEquals(uuid, ids.secondLineUuid, "reuse keeps the entity uuid")
-    }
-
-    @Test
-    fun `invalidate resets the whole cycle and fresh ids are drawn afterwards`() {
-        val alloc = allocator()
-        val ids = LabelEntityIds()
-        ids.allocateFirstLine(alloc)
-        ids.allocateSecondLine(alloc)
-        val oldFg = ids.foregroundId
-        val oldSecond = ids.secondLineId
-        val oldSecondUuid = ids.secondLineUuid
-
-        ids.invalidate()
-
-        assertFalse(ids.allocatedFirstLine)
-        assertEquals(0, ids.secondLineId, "invalidate frees the second-line slot")
-        assertTrue(ids.allocateFirstLine(alloc), "new cycle re-allocates the first line")
-        assertTrue(ids.allocateSecondLine(alloc), "new cycle re-allocates the second line")
-        assertNotEquals(oldFg, ids.foregroundId)
-        assertNotEquals(oldSecond, ids.secondLineId)
-        assertNotEquals(oldSecondUuid, ids.secondLineUuid, "fresh uuid prevents client-side id collisions across cycles")
-    }
-
-    @Test
-    fun `second line can be dropped independently of the first line cycle`() {
-        val ids = LabelEntityIds()
-        ids.allocateFirstLine(allocator())
-        ids.allocateSecondLine(allocator())
-        // RenderService.spawnLabels' placeholder drop writes the field
-        // directly when the snapshot lost the second line before any spawn.
-        ids.secondLineId = 0
-
-        assertTrue(ids.allocatedFirstLine, "first line cycle is untouched")
-        assertTrue(ids.allocateSecondLine(allocator()), "second line re-allocates after the drop")
+            RenderDiagnostics.virtualEntities.addAndGet(-ids.lines.size)
+            ids.invalidate()
+            assertTrue(ids.lines.isEmpty())
+            val refreshed = ids.line(0, allocate)
+            assertNotEquals(line.id, refreshed.id)
+            assertNotEquals(line.uuid, refreshed.uuid)
+        } finally {
+            RenderDiagnostics.virtualEntities.addAndGet(-ids.lines.size)
+        }
     }
 }

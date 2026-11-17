@@ -43,7 +43,7 @@ class SelectionServiceQuitCleanupTest {
         val catalog = CatalogService(config.toTitleDefinitions())
         val builtIn = BuiltInBackend().apply { reload(config.permissions.nodes) }
         val permissions = PermissionManager(adapter, listOf(builtIn))
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl()))
         publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         val eventBus = TitleEventBus(TestFixtures.directExecutor)
         storage = SqliteStorage(null, TestFixtures.directExecutor)

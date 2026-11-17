@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
  */
 class StrictParsingTest {
 
-    private fun service(): ConfigService = ConfigService(Path.of("fancycrests.json"), Executor {})
+    private fun service(): ConfigService = ConfigService(Path.of("config.yaml"), Executor {})
 
     private fun errorsFor(json: String): List<ConfigError> = try {
         service().parseConfig(JsonParser.parseString(json).asJsonObject)
@@ -53,13 +53,21 @@ class StrictParsingTest {
 
     @Test
     fun `a misspelled condition key is an unknown-field error`() {
-        // "permisson" would degrade the condition to unconditional matching.
         assertError(
-            """{"secondLineRules": [{"id": "r", "template": "x",
-                "condition": {"dimension": "minecraft:overworld", "permisson": "a.b"}}]}""",
-            "secondLineRules[0].condition.permisson",
-            "unknown field 'permisson'",
+            """{"conditions": {"staff": {"conditons": ["1=1"], "true": "yes", "false": "no"}}}""",
+            "conditions.staff.conditons",
+            "unknown field 'conditons'",
         )
+    }
+
+    @Test
+    fun `removed fixed-line configuration fields are rejected`() {
+        for (field in listOf("firstLineTemplate", "secondLineRules")) {
+            assertError("""{"$field": []}""", field, "unknown field")
+        }
+        for (field in listOf("firstLineOffset", "secondLineOffset")) {
+            assertError("""{"render": {"$field": {}}}""", "render.$field", "unknown field")
+        }
     }
 
     @Test
@@ -82,10 +90,10 @@ class StrictParsingTest {
                 "displayTemplate[0].seperator",
             """{"channels": {"chatTemplate": [{"type": "name", "seperator": " "}]}}""" to
                 "channels.chatTemplate[0].seperator",
-            """{"secondLineRules": [{"id": "r", "template": "x", "prioity": 1}]}""" to
-                "secondLineRules[0].prioity",
+            """{"nametag": {"lines": [{"content": "x", "seeThru": true}]}}""" to
+                "nametag.lines[0].seeThru",
             """{"render": {"distance": 48.0}}""" to "render.distance",
-            """{"render": {"firstLineOffset": {"x": 0.0, "w": 1.0}}}""" to "render.firstLineOffset.w",
+            """{"render": {"offset": {"x": 0.0, "w": 1.0}}}""" to "render.offset.w",
             """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d", "text": "x", "sortorder": 1}]}""" to
                 "titles[0].sortorder",
         )) {
@@ -109,8 +117,7 @@ class StrictParsingTest {
             """{"titles": [{"slot": "prefix", "displayName": "d", "text": "x"}]}""" to "titles[0].id",
             """{"titles": [{"id": "t", "slot": "prefix", "text": "x"}]}""" to "titles[0].displayName",
             """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d"}]}""" to "titles[0].text",
-            """{"secondLineRules": [{"template": "x"}]}""" to "secondLineRules[0].id",
-            """{"secondLineRules": [{"id": "r"}]}""" to "secondLineRules[0].template",
+            """{"nametag": {"lines": [{}]}}""" to "nametag.lines[0].content",
             """{"displayTemplate": [{"separator": " "}]}""" to "displayTemplate[0].type",
             """{"channels": {"chatTemplate": [{}]}}""" to "channels.chatTemplate[0].type",
         )) {
@@ -142,14 +149,12 @@ class StrictParsingTest {
             {"type": "name", "separator": ""},
             {"type": "suffixes", "separator": " "}
           ],
-          "secondLineRules": [
-            {"id": "r1", "priority": 10, "template": "%fancycrests:belowname%",
-              "condition": {"dimension": "the_nether"}, "refreshTicks": 20}
-          ],
+          "conditions": {"staff": {"conditions": ["1=1"], "true": "yes", "false": "no"}},
+          "nametag": {"lines": [{"content": "%condition:staff%", "refreshTicks": 20}]},
           "render": {
             "distanceBlocks": 48.0,
-            "firstLineOffset": {"x": 0.0, "y": 0.4, "z": 0.0},
-            "secondLineOffset": {"x": 0.0, "y": 0.15, "z": 0.0}
+            "offset": {"x": 0.0, "y": 0.4, "z": 0.0},
+            "lineSpacing": 0.25
           },
           "titles": [
             {"id": "vip", "slot": "prefix", "displayName": "VIP", "text": "[VIP]",

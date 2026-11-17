@@ -32,7 +32,7 @@ object PlaceholderApiExport {
 
     /**
      * Registers `%fancycrests:prefix%`, `%fancycrests:suffix%`,
-     * `%fancycrests:nickname%` and `%fancycrests:belowname%` when the engine
+     * `%fancycrests:nickname%` when the engine
      * is loaded. Returns null when either the mod or the placeholder service
      * is absent — the rest of the mod is unaffected either way.
      *

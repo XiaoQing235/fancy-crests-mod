@@ -9,15 +9,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Optional per-channel first-line templates: null (absent or explicit null)
+ * Optional per-channel display-name templates: null (absent or explicit null)
  * means "fall back to the global template", an empty array means "this
- * channel renders no first line", and a populated array parses with the
+ * channel renders no display name", and a populated array parses with the
  * same segment rules as the global template plus the optional
  * segmentSeparator.
  */
 class ChannelTemplateConfigTest {
 
-    private fun service(): ConfigService = ConfigService(Path.of("fancycrests.json"), Executor {})
+    private fun service(): ConfigService = ConfigService(Path.of("config.yaml"), Executor {})
 
     private fun parseChannels(json: String): ChannelsConfig {
         val root = JsonParser.parseString(json).asJsonObject

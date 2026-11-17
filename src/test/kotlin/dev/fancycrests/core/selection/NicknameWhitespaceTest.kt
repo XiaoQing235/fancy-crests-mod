@@ -40,7 +40,7 @@ class NicknameWhitespaceTest {
         val permissions = PermissionManager(adapter, listOf(builtIn))
         val placeholders = PlaceholderServiceImpl()
         val engine = TemplateEngine(placeholders)
-        val resolver = SnapshotResolver(catalog, permissions, { config }, engine)
+        val resolver = SnapshotResolver(catalog, { config }, engine)
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         storage = SqliteStorage(null, TestFixtures.directExecutor)
         storage.start()

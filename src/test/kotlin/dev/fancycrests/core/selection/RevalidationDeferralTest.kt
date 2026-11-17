@@ -63,7 +63,7 @@ class RevalidationDeferralTest {
     private fun create() {
         val catalog = CatalogService(config.toTitleDefinitions())
         val permissions = PermissionManager(adapter, listOf(backend))
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl()))
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         storage = SqliteStorage(null, TestFixtures.directExecutor)
         storage.start()

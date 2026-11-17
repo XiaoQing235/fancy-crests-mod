@@ -17,12 +17,12 @@ import net.minecraft.network.chat.Component
  * display (plan chapter 1 "可选功能的边界"): chat sender decoration and the
  * tab-list display name. The channels never implicitly enable or disable each
  * other, and neither depends on the head-render channel: both read the same
- * shared first-line resolution produced by [SnapshotResolver].
+ * shared display-name resolution produced by [SnapshotResolver].
  *
  * Lifecycle: [apply] is called on server start and after every successful
  * config replacement (channel switches take effect on reload); join/quit
  * hooks keep the tab list correct as players come and go; dimension changes
- * re-resolve the mover so dimension-conditioned second-line rules follow
+ * re-resolve the mover so dimension-conditioned nametag conditions follow
  * them; [stop] tears both channels down (mod shutdown). All methods run on
  * the main thread.
  */
@@ -33,13 +33,13 @@ class ChannelManager(
     eventBus: TitleEventBus,
     /**
      * Publishes re-resolved snapshots when a player changes dimension (the
-     * matching second-line rule may flip). Optional so the wiring can land
+     * matching nametag condition may flip). Optional so the wiring can land
      * separately; when null the dimension-change republish is skipped.
      */
     private val publisher: SnapshotPublisher? = null,
 ) {
-    private val chat = ChatChannel(::freshChatFirstLine)
-    private val tab = TabListChannel(adapter, ::freshTabFirstLine)
+    private val chat = ChatChannel(::freshChatDisplayName)
+    private val tab = TabListChannel(adapter, ::freshTabDisplayName)
 
     /** Deactivates the forwarded dimension hook after [stop] (audit II-5). */
     private val active = AtomicBoolean(true)
@@ -54,10 +54,10 @@ class ChannelManager(
     private var appliedConfig: FancyCrestsConfig? = null
 
     init {
-        // First-line changes are event-driven; refresh the tab override so
+        // Display-name changes are event-driven; refresh the tab override so
         // the list stays in sync with equips/unequips/nicknames/rechecks.
         eventBus.addPostListener { event -> onPostEvent(event) }
-        // Dimension conditions of second-line rules must be re-evaluated for
+        // Dimension conditions of nametag conditions must be re-evaluated for
         // the mover (audit #7): re-resolve and publish only real changes
         // (publishIfChanged), never a bare publish. The Fabric registration
         // lives in the module-level forwarder (audit II-5): registered once
@@ -102,7 +102,7 @@ class ChannelManager(
     }
 
     /**
-     * Dimension change of [uuid]: the matching second-line rule may have
+     * Dimension change of [uuid]: the matching nametag condition may have
      * flipped with the dimension, so the player is re-resolved and the
      * snapshot republished only when the content actually changed (audit #7).
      * No-op once stopped. Exposed internal for the thin fabric hook; main
@@ -138,13 +138,13 @@ class ChannelManager(
     /**
      * Freshly resolves the chat sender decoration for [uuid] through
      * `channels.chatTemplate` (review IV):
-     *  - null template → global first line;
+     *  - null template → global display name;
      *  - empty template → null → the chat channel passes the message through
      *    with the vanilla sender name (no cancel-and-replay);
      *  - null without fancy content (no titles, no nickname) → vanilla too.
      */
-    internal fun freshChatFirstLine(uuid: UUID): Component? =
-        freshFirstLine(uuid, appliedConfig?.channels?.chatTemplate)
+    internal fun freshChatDisplayName(uuid: UUID): Component? =
+        freshDisplayName(uuid, appliedConfig?.channels?.chatTemplate)
 
     /**
      * Freshly resolves the tab-list display name for [uuid] through
@@ -152,21 +152,21 @@ class ChannelManager(
      * line; empty template → null → no tab override (an existing override is
      * cleared by [TabListChannel.applyTo]).
      */
-    internal fun freshTabFirstLine(uuid: UUID): Component? =
-        freshFirstLine(uuid, appliedConfig?.channels?.tabListTemplate)
+    internal fun freshTabDisplayName(uuid: UUID): Component? =
+        freshDisplayName(uuid, appliedConfig?.channels?.tabListTemplate)
 
     /**
-     * Shared per-channel first-line resolution. [channelTemplate] null means
+     * Shared per-channel display-name resolution. [channelTemplate] null means
      * "not configured" and falls back to the resolver's global template; an
      * empty list means "configured empty" and yields null — the caller
      * channels treat that as "render nothing / keep vanilla".
      */
-    private fun freshFirstLine(uuid: UUID, channelTemplate: List<TemplateSegmentConfig>?): Component? {
+    private fun freshDisplayName(uuid: UUID, channelTemplate: List<TemplateSegmentConfig>?): Component? {
         val state = stateOf(uuid)
         if (state.prefixes.isEmpty() && state.suffixes.isEmpty() && state.nickname == null) return null
         if (channelTemplate != null && channelTemplate.isEmpty()) return null
         val profileName = adapter.profileName(uuid) ?: return null
-        val resolved = resolver.resolveFor(channelTemplate, state, profileName, adapter.dimensionKey(uuid))
-        return resolved.firstLine
+        val resolved = resolver.resolveFor(channelTemplate, state, profileName)
+        return resolved.displayName
     }
 }

@@ -41,7 +41,7 @@ class NicknameValidationTest {
         val catalog = CatalogService(config.toTitleDefinitions())
         val builtIn = BuiltInBackend().apply { reload(config.permissions.nodes) }
         val permissions = PermissionManager(adapter, listOf(builtIn))
-        val resolver = SnapshotResolver(catalog, permissions, { config }, TemplateEngine(PlaceholderServiceImpl()))
+        val resolver = SnapshotResolver(catalog, { config }, TemplateEngine(PlaceholderServiceImpl()))
         val publisher = SnapshotPublisher(resolver, adapter, { config }, { null })
         storage = SqliteStorage(null, TestFixtures.directExecutor)
         storage.start()

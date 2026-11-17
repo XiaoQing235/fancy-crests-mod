@@ -10,7 +10,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class NicknamePresetsConfigTest {
-    private val service = ConfigService(Path.of("fancycrests.json"), Executor {})
+    private val service = ConfigService(Path.of("config.yaml"), Executor {})
 
     @Test
     fun `presets are optional and preserve configured order and formatting`() {

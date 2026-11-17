@@ -10,23 +10,23 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Refresh-period validation of second-line rules: the plan requires 1..72000
+ * Refresh-period validation of nametag lines: 1..72000
  * inclusive and rejection of 0, 72001 and non-integers with the exact path.
  */
-class SecondLineRefreshTicksTest {
+class NametagLineRefreshTicksTest {
 
-    private fun service(): ConfigService = ConfigService(Path.of("fancycrests.json"), Executor {})
+    private fun service(): ConfigService = ConfigService(Path.of("config.yaml"), Executor {})
 
     private fun rootWithRefreshTicks(value: JsonPrimitive?): JsonObject {
-        val rule = JsonObject()
-        rule.addProperty("id", "r1")
-        rule.addProperty("priority", 10)
-        rule.addProperty("template", "%fancycrests:belowname%")
-        if (value != null) rule.add("refreshTicks", value)
+        val line = JsonObject()
+        line.addProperty("content", "%player%")
+        if (value != null) line.add("refreshTicks", value)
+        val lines = JsonArray()
+        lines.add(line)
+        val nametag = JsonObject()
+        nametag.add("lines", lines)
         val root = JsonObject()
-        val rules = JsonArray()
-        rules.add(rule)
-        root.add("secondLineRules", rules)
+        root.add("nametag", nametag)
         return root
     }
 
@@ -42,7 +42,7 @@ class SecondLineRefreshTicksTest {
     @Test
     fun `missing refreshTicks uses the default`() {
         val config = service().parseConfig(rootWithRefreshTicks(null))
-        assertEquals(SecondLineRuleConfig.DEFAULT_REFRESH_TICKS, config.secondLineRules.single().refreshTicks)
+        assertEquals(NametagLineConfig.DEFAULT_REFRESH_TICKS, config.nametagLines.single().refreshTicks)
     }
 
     @Test
@@ -50,14 +50,14 @@ class SecondLineRefreshTicksTest {
         assertTrue(parseErrors(JsonPrimitive(1)).isEmpty())
         assertTrue(parseErrors(JsonPrimitive(72000)).isEmpty())
         val config = service().parseConfig(rootWithRefreshTicks(JsonPrimitive(72000)))
-        assertEquals(72000, config.secondLineRules.single().refreshTicks)
+        assertEquals(72000, config.nametagLines.single().refreshTicks)
     }
 
     @Test
     fun `zero and 72001 are rejected with the exact path`() {
         val errors = parseErrors(JsonPrimitive(0))
-        assertTrue(errors.any { it.path == "secondLineRules[0].refreshTicks" }, errors.toString())
-        assertTrue(parseErrors(JsonPrimitive(72001)).any { it.path == "secondLineRules[0].refreshTicks" })
+        assertTrue(errors.any { it.path == "nametag.lines[0].refreshTicks" }, errors.toString())
+        assertTrue(parseErrors(JsonPrimitive(72001)).any { it.path == "nametag.lines[0].refreshTicks" })
     }
 
     @Test
@@ -65,7 +65,7 @@ class SecondLineRefreshTicksTest {
         for (bad in listOf(JsonPrimitive(1.5), JsonPrimitive("20"), JsonPrimitive(true))) {
             val errors = parseErrors(bad)
             assertTrue(
-                errors.any { it.path == "secondLineRules[0].refreshTicks" },
+                errors.any { it.path == "nametag.lines[0].refreshTicks" },
                 "expected rejection for $bad, got $errors",
             )
         }
@@ -73,5 +73,5 @@ class SecondLineRefreshTicksTest {
 
     @Test
     fun `negative values are rejected`() {
-        assertTrue(parseErrors(JsonPrimitive(-5)).any { it.path == "secondLineRules[0].refreshTicks" })
+        assertTrue(parseErrors(JsonPrimitive(-5)).any { it.path == "nametag.lines[0].refreshTicks" })
     }}

@@ -61,8 +61,8 @@ class StartupProtectionTest {
 
     /** One simulated server lifetime over the same config dir + database. */
     private inner class ServerRun(val dir: Path) {
-        val configFile: Path = dir.resolve("fancycrests.json")
-        val lastGoodFile: Path = configFile.resolveSibling("fancycrests.json.last-good")
+        val configFile: Path = dir.resolve("config.yaml")
+        val lastGoodFile: Path = configFile.resolveSibling("config.yaml.last-good")
         val configService = ConfigService(configFile, TestFixtures.directExecutor)
         val adapter = TestFixtures.FakeAdapter().apply {
             online = listOf(uuid)
@@ -80,7 +80,6 @@ class StartupProtectionTest {
             val permissions = PermissionManager(adapter, listOf(builtIn))
             val resolver = SnapshotResolver(
                 catalog,
-                permissions,
                 { configService.current },
                 TemplateEngine(PlaceholderServiceImpl()),
             )
@@ -304,7 +303,7 @@ class StartupProtectionTest {
     @Test
     fun `protection rejects equip unequip nickname and grant`() {
         val dir = newDir()
-        Files.writeString(dir.resolve("fancycrests.json"), "{ broken")
+        Files.writeString(dir.resolve("config.yaml"), "{ broken")
         val run = ServerRun(dir)
         val load = run.boot()
         assertTrue(load is ConfigLoadResult.Failure, "got $load")
@@ -345,7 +344,7 @@ class StartupProtectionTest {
         // The previous copy must survive a failing refresh: block the temp
         // path with a non-empty directory so both the copy and the move fail.
         Files.writeString(run1.lastGoodFile, "SENTINEL")
-        val tmp = run1.lastGoodFile.resolveSibling("fancycrests.json.last-good.tmp")
+        val tmp = run1.lastGoodFile.resolveSibling("config.yaml.last-good.tmp")
         Files.createDirectories(tmp)
         Files.writeString(tmp.resolve("blocker"), "x")
 

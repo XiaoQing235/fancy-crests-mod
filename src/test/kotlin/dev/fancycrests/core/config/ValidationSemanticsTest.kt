@@ -7,19 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Batch J3: validation semantics that used to be silent no-ops.
- *
- * Three classes of mistakes used to slip through: a dimension shorthand
- * (`overworld`) never matched the runtime's full key, numeric fields were
- * parsed through `Double` (rounding large values and saturating at the Int
- * bounds), and the equipment limits refused `0` even though `0` is the
- * documented way to disable a slot. Every case below is an error at load
- * time with the exact JSON path, never a silently clamped value.
- */
+/** Boundary validation for supported configuration values. */
 class ValidationSemanticsTest {
 
-    private fun service(): ConfigService = ConfigService(Path.of("fancycrests.json"), Executor {})
+    private fun service(): ConfigService = ConfigService(Path.of("config.yaml"), Executor {})
 
     private fun parse(json: String): FancyCrestsConfig =
         service().parseConfig(JsonParser.parseString(json).asJsonObject)
@@ -52,44 +43,6 @@ class ValidationSemanticsTest {
     private fun assertParseError(json: String, path: String) {
         val errors = errorsFor(json)
         assertTrue(errors.any { it.path == path }, "expected a parse error at $path for $json, got $errors")
-    }
-
-    // ---- dimension shorthand -------------------------------------------------
-
-    @Test
-    fun `a dimension shorthand gains the vanilla namespace`() {
-        val config = parse(
-            """{"secondLineRules": [{"id": "r", "template": "x", "condition": {"dimension": "overworld"}}]}""",
-        )
-        assertEquals("minecraft:overworld", config.secondLineRules.single().condition?.dimension)
-    }
-
-    @Test
-    fun `a namespaced dimension keeps its own namespace`() {
-        val vanilla = parse(
-            """{"secondLineRules": [{"id": "r", "template": "x", "condition": {"dimension": "the_nether"}}]}""",
-        )
-        assertEquals("minecraft:the_nether", vanilla.secondLineRules.single().condition?.dimension)
-
-        val modded = parse(
-            """{"secondLineRules": [{"id": "r", "template": "x", "condition": {"dimension": "mymod:dimension"}}]}""",
-        )
-        assertEquals("mymod:dimension", modded.secondLineRules.single().condition?.dimension)
-    }
-
-    @Test
-    fun `an invalid dimension is reported with the normalized value`() {
-        val config = parse(
-            """{"secondLineRules": [{"id": "r", "template": "x", "condition": {"dimension": "Over world"}}]}""",
-        )
-        val error = service().validate(config).firstOrNull {
-            it.path == "secondLineRules[0].condition.dimension"
-        }
-        assertTrue(error != null, "expected a dimension error for 'Over world'")
-        assertTrue(
-            error.message.contains("minecraft:Over world"),
-            "the error must show the normalized identifier, got '${error.message}'",
-        )
     }
 
     // ---- equipment limits ----------------------------------------------------
@@ -132,27 +85,10 @@ class ValidationSemanticsTest {
         )
     }
 
-    // ---- rule and title numbers ---------------------------------------------
+    // ---- title numbers ---------------------------------------------
 
     @Test
-    fun `rule and title numbers are bounded`() {
-        assertEquals(
-            1000,
-            parse("""{"secondLineRules": [{"id": "r", "template": "x", "priority": 1000}]}""")
-                .secondLineRules.single().priority,
-        )
-        assertParseError(
-            """{"secondLineRules": [{"id": "r", "template": "x", "priority": 1001}]}""",
-            "secondLineRules[0].priority",
-        )
-        assertParseError(
-            """{"secondLineRules": [{"id": "r", "template": "x", "priority": -1}]}""",
-            "secondLineRules[0].priority",
-        )
-        assertParseError(
-            """{"secondLineRules": [{"id": "r", "template": "x", "refreshTicks": 0}]}""",
-            "secondLineRules[0].refreshTicks",
-        )
+    fun `title numbers are bounded`() {
         assertEquals(
             10000,
             parse(
@@ -173,6 +109,12 @@ class ValidationSemanticsTest {
         assertParseError("""{"render": {"distanceBlocks": 128.1}}""", "render.distanceBlocks")
         assertEquals(8.0, parse("""{"render": {"distanceBlocks": 8.0}}""").render.distanceBlocks)
         assertEquals(128.0, parse("""{"render": {"distanceBlocks": 128}}""").render.distanceBlocks)
+    }
+
+    @Test
+    fun `line spacing must be finite and non-negative`() {
+        assertTrue(validateJson("""{"render": {"lineSpacing": -0.25}}""").any { it.path == "render.lineSpacing" })
+        assertTrue(validateJson("""{"render": {"lineSpacing": 0.25}}""").none { it.path == "render.lineSpacing" })
     }
 
     // ---- exact integer parsing ----------------------------------------------
