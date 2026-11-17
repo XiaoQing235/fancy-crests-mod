@@ -114,7 +114,7 @@ The nickname bypass node skips reserved-name checks and checks for conflicts wit
 | `equipment` | Per-player `maxPrefixes` / `maxSuffixes` limits (0–10; `0` disables the slot) |
 | `nickname` | `maxLength` / `minLength` (1–64), `pattern`, `reservedNames`, `allowSet` |
 | `permissions.nodes` | Built-in backend: per-UUID `allow` / `deny` lists (supports wildcards ending in `.*`) |
-| `firstLineTemplate` | Ordered segments of type `prefixes` / `name` / `suffixes`; each can set `separator` and optional `separatorStyle` |
+| `displayTemplate` | Ordered segments of type `prefixes` / `name` / `suffixes`; each can set `separator` and optional `separatorStyle` |
 | `secondLineRules` | `id`, `priority` (0–1000), `condition` (`dimension` / `permission`), `template`, `refreshTicks` (1–72000, default 20) |
 | `nametag.lines` | Up to 255 independently configured head lines, ordered top to bottom |
 | `render` | `distanceBlocks` (8–128) and offsets for the first and second lines |

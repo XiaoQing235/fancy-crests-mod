@@ -35,7 +35,7 @@ class ChannelTemplateResolveTest {
             TestFixtures.title("s1", TitleSlot.SUFFIX),
         ),
     ).copy(
-        firstLineTemplate = listOf(
+        displayTemplate = listOf(
             TemplateSegment(TemplateSegmentType.PREFIXES, ",", null),
             TemplateSegment(TemplateSegmentType.NAME, "", null),
             TemplateSegment(TemplateSegmentType.SUFFIXES, ";", null),

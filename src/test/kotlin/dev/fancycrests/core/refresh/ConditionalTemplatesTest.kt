@@ -20,7 +20,7 @@ class ConditionalTemplatesTest {
         val service = ConfigService(Path.of("unused.yaml"), Executor { it.run() })
         try {
             val config = service.parseConfig(ConfigYaml.parse("""
-                firstLineTemplate: [{type: name}]
+                displayTemplate: [{type: name}]
                 conditions:
                   nick:
                     conditions: ["%player%=%essentials_nickname%"]
@@ -72,7 +72,7 @@ class ConditionalTemplatesTest {
         val service = ConfigService(Path.of("unused.yaml"), Executor { it.run() })
         try {
             val parsed = service.parseConfig(ConfigYaml.parse("""
-                firstLineTemplate: [{type: name}]
+                displayTemplate: [{type: name}]
                 conditions:
                   a: {conditions: ["1=1"], true: "%condition:b%", false: ""}
                   b: {conditions: ["1=1"], true: "%condition:a%", false: ""}

@@ -20,7 +20,7 @@ class TitleSlotValidationTest {
             file,
             """
             {
-              "firstLineTemplate": [
+              "displayTemplate": [
                 { "type": "prefixes" },
                 { "type": "name", "separator": "" },
                 { "type": "suffixes" }
@@ -51,7 +51,7 @@ class TitleSlotValidationTest {
             file,
             """
             {
-              "firstLineTemplate": [
+              "displayTemplate": [
                 { "type": "prefixes" },
                 { "type": "name", "separator": "" },
                 { "type": "suffixes" }

@@ -111,7 +111,7 @@ class StartupProtectionTest {
             """
             {
               "channels": {"headRender": false},
-              "firstLineTemplate": [
+              "displayTemplate": [
                 {"type": "prefixes"},
                 {"type": "name", "separator": ""},
                 {"type": "suffixes"}
@@ -126,7 +126,7 @@ class StartupProtectionTest {
             """
             {
               "channels": {"headRender": false},
-              "firstLineTemplate": [
+              "displayTemplate": [
                 {"type": "prefixes"},
                 {"type": "name", "separator": ""},
                 {"type": "suffixes"}

@@ -61,7 +61,7 @@ fun registerStandardPlaceholders(
     configOf: () -> FancyCrestsConfig,
 ) {
     fun segmentSeparator(type: TemplateSegmentType): Component? {
-        val segment = configOf().firstLineTemplate.firstOrNull { it.type == type }
+        val segment = configOf().displayTemplate.firstOrNull { it.type == type }
             ?: return null
         if (segment.separator.isEmpty()) return null
         val stylePrefix = segment.separatorStyle ?: return Component.literal(segment.separator)

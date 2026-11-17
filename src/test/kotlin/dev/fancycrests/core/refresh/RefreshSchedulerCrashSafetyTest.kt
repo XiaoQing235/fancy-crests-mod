@@ -74,7 +74,7 @@ class RefreshSchedulerCrashSafetyTest {
         equipment = EquipmentConfig(3, 3),
         nickname = TestFixtures.config().nickname,
         permissions = PermissionsConfig(emptyMap()),
-        firstLineTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
+        displayTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
         secondLineRules = listOf(
             SecondLineRuleConfig(
                 id = "dyn",

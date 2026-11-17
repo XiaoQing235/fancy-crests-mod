@@ -38,8 +38,8 @@ class ValidationSemanticsTest {
      */
     private fun validateJson(json: String): List<ConfigError> {
         val root = JsonParser.parseString(json).asJsonObject
-        if (!root.has("firstLineTemplate")) {
-            root.add("firstLineTemplate", JsonParser.parseString("""[{"type": "name"}]"""))
+        if (!root.has("displayTemplate")) {
+            root.add("displayTemplate", JsonParser.parseString("""[{"type": "name"}]"""))
         }
         val config = try {
             service().parseConfig(root)

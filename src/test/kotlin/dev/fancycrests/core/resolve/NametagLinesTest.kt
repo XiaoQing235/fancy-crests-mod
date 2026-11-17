@@ -108,7 +108,7 @@ class NametagLinesTest {
         val service = ConfigService(Path.of("unused.yaml"), Executor { it.run() })
         try {
             fun load(count: Int) = service.parseConfig(ConfigYaml.parse(
-                "firstLineTemplate: [{type: name}]\nnametag:\n  lines:\n" +
+                "displayTemplate: [{type: name}]\nnametag:\n  lines:\n" +
                     "    - {content: 'line', refreshTicks: 20}\n".repeat(count),
             ).asJsonObject)
             assertTrue(service.validate(load(255)).none { it.path == "nametag.lines" })

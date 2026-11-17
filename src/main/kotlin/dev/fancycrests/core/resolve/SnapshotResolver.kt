@@ -75,7 +75,7 @@ class SnapshotResolver(
 
     /**
      * Channel-aware resolution (review IV): [channelTemplate] overrides the
-     * global `firstLineTemplate` for one export channel.
+     * global `displayTemplate` for one export channel.
      *
      *  - `null` = not configured → the global template is used (identical
      *    to [resolve]);
@@ -104,8 +104,8 @@ class SnapshotResolver(
         val config = configProvider()
         val effectiveName = state.nickname ?: profileName
         val firstLine = when (channelTemplate) {
-            null -> buildFirstLine(config.firstLineTemplate, state, catalog, effectiveName)
-            else -> buildFirstLineFromConfig(channelTemplate, state, catalog, effectiveName)
+            null -> buildDisplayName(config.displayTemplate, state, catalog, effectiveName)
+            else -> buildDisplayNameFromConfig(channelTemplate, state, catalog, effectiveName)
         }
         val secondLine = matchSecondLine(config.sortedSecondLineRules(), state.uuid, dimensionKey)
         val headLines = if (includeHeadLines) config.nametagLines?.mapIndexed { index, line ->
@@ -162,12 +162,12 @@ class SnapshotResolver(
         val between: Component?,
     )
 
-    internal fun buildFirstLine(
+    internal fun buildDisplayName(
         template: List<TemplateSegment>,
         state: PlayerTitleState,
         catalog: CatalogService,
         effectiveName: String,
-    ): Component = buildFirstLineFromSpecs(
+    ): Component = buildDisplayNameFromSpecs(
         template.map { segment ->
             val within = separatorComponent(segment.separator, segment.separatorStyle)
             // Global segments have no dedicated inter-segment separator:
@@ -179,13 +179,13 @@ class SnapshotResolver(
         effectiveName,
     )
 
-    /** Channel-override variant of [buildFirstLine] (see [resolveFor]). */
-    internal fun buildFirstLineFromConfig(
+    /** Channel-override variant of [buildDisplayName] (see [resolveFor]). */
+    internal fun buildDisplayNameFromConfig(
         template: List<TemplateSegmentConfig>,
         state: PlayerTitleState,
         catalog: CatalogService,
         effectiveName: String,
-    ): Component = buildFirstLineFromSpecs(
+    ): Component = buildDisplayNameFromSpecs(
         template.map { segment ->
             val within = separatorComponent(segment.separator, segment.separatorStyle)
             val between = separatorComponent(segment.segmentSeparator ?: segment.separator, segment.separatorStyle)
@@ -196,7 +196,7 @@ class SnapshotResolver(
         effectiveName,
     )
 
-    private fun buildFirstLineFromSpecs(
+    private fun buildDisplayNameFromSpecs(
         specs: List<SegmentSpec>,
         state: PlayerTitleState,
         catalog: CatalogService,

@@ -114,7 +114,7 @@
 | `equipment`         | 每位玩家的 `maxPrefixes` / `maxSuffixes` 上限（0–10；`0` 会禁用对应槽位） |
 | `nickname`          | `maxLength` / `minLength`（1–64）、`pattern`、`reservedNames`、`allowSet` |
 | `permissions.nodes` | 内置后端：按 UUID 设置 `allow` / `deny` 列表（支持以 `.*` 结尾的通配符） |
-| `firstLineTemplate` | 按顺序排列的片段，类型为 `prefixes` / `name` / `suffixes`；每段可设 `separator` 和可选的 `separatorStyle` |
+| `displayTemplate` | 按顺序排列的片段，类型为 `prefixes` / `name` / `suffixes`；每段可设 `separator` 和可选的 `separatorStyle` |
 | `secondLineRules`   | `id`、`priority`（0–1000）、`condition`（`dimension` / `permission`）、`template`、`refreshTicks`（1–72000，默认 20） |
 | `nametag.lines`     | 从上到下排列的头顶文字，最多 255 行；每行单独配置 |
 | `render`            | `distanceBlocks`（8–128）以及第一行和第二行的偏移量          |

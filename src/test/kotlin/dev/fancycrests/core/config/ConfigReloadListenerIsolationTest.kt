@@ -21,7 +21,7 @@ class ConfigReloadListenerIsolationTest {
 
     init {
         // Smallest valid config: a name-only first-line template.
-        Files.writeString(configFile, """{"firstLineTemplate": [{"type": "name"}]}""")
+        Files.writeString(configFile, """{"displayTemplate": [{"type": "name"}]}""")
     }
 
     @AfterTest

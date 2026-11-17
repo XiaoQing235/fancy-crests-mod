@@ -44,7 +44,7 @@ data class TemplateSegmentConfig(
  * Boolean channel switches; channels never implicitly enable each other.
  *
  * The three optional per-channel templates override the global
- * [FancyCrestsConfig.firstLineTemplate] for that channel only: null means
+ * [FancyCrestsConfig.displayTemplate] for that channel only: null means
  * "not configured" (fall back to the global template), an empty list means
  * "configured empty" (that channel renders no first line at all).
  */
@@ -185,7 +185,7 @@ data class FancyCrestsConfig(
     val equipment: EquipmentConfig,
     val nickname: NicknameConfig,
     val permissions: PermissionsConfig,
-    val firstLineTemplate: List<TemplateSegment>,
+    val displayTemplate: List<TemplateSegment>,
     val secondLineRules: List<SecondLineRuleConfig>,
     val render: RenderConfig,
     val titles: List<TitleConfig>,
@@ -613,8 +613,8 @@ class ConfigService(
             }
         }
 
-        if (root.firstLineTemplate.isEmpty()) {
-            errors += ConfigError("firstLineTemplate", "must contain at least one segment")
+        if (root.displayTemplate.isEmpty()) {
+            errors += ConfigError("displayTemplate", "must contain at least one segment")
         }
 
         val ruleIds = HashSet<String>()
@@ -774,7 +774,7 @@ class ConfigService(
     private object KnownKeys {
         val ROOT = setOf(
             "channels", "equipment", "nickname", "permissions",
-            "firstLineTemplate", "secondLineRules", "render", "titles", "conditions", "nametag",
+            "displayTemplate", "secondLineRules", "render", "titles", "conditions", "nametag",
         )
         val CHANNELS = setOf(
             "headRender", "chat", "tabList", "placeholdersExport",
@@ -910,10 +910,10 @@ class ConfigService(
             )
         }
 
-        val templateArray = root.optArray("firstLineTemplate", "firstLineTemplate", errors)
+        val templateArray = root.optArray("displayTemplate", "displayTemplate", errors)
         val template = mutableListOf<TemplateSegment>()
         for ((index, element) in templateArray.withIndex()) {
-            val path = "firstLineTemplate[$index]"
+            val path = "displayTemplate[$index]"
             if (!element.isJsonObject) {
                 errors += ConfigError(path, "must be an object")
                 continue
@@ -1275,7 +1275,7 @@ class ConfigService(
         root.add("permissions", JsonObject().apply { add("nodes", JsonObject()) })
 
         val template = JsonArray()
-        for (segment in config.firstLineTemplate) {
+        for (segment in config.displayTemplate) {
             template.add(
                 JsonObject().apply {
                     addProperty("type", segment.type.name.lowercase())
@@ -1284,7 +1284,7 @@ class ConfigService(
                 },
             )
         }
-        root.add("firstLineTemplate", template)
+        root.add("displayTemplate", template)
 
         root.add("secondLineRules", JsonArray())
         root.add("conditions", JsonObject())
@@ -1342,7 +1342,7 @@ object DefaultConfig {
             allowSet = true,
         ),
         permissions = PermissionsConfig(emptyMap()),
-        firstLineTemplate = listOf(
+        displayTemplate = listOf(
             TemplateSegment(TemplateSegmentType.PREFIXES, " ", "&7"),
             TemplateSegment(TemplateSegmentType.NAME, " ", null),
             TemplateSegment(TemplateSegmentType.SUFFIXES, " ", "&7"),

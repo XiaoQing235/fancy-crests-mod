@@ -25,7 +25,7 @@ class SnapshotResolverNicknameCodesTest {
     private val adapter = TestFixtures.FakeAdapter()
 
     private fun nameOnlyConfig() = TestFixtures.config().copy(
-        firstLineTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
+        displayTemplate = listOf(TemplateSegment(TemplateSegmentType.NAME, " ", null)),
     )
 
     /** Extracts the single name component out of a NAME-only first line. */

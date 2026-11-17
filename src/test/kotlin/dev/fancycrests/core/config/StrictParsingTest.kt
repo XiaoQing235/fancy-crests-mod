@@ -46,7 +46,7 @@ class StrictParsingTest {
         val errors = errorsFor("""{"titels": []}""")
         val message = errors.first { it.path == "titels" }.message
         assertTrue(
-            listOf("channels", "titles", "firstLineTemplate").all { message.contains(it) },
+            listOf("channels", "titles", "displayTemplate").all { message.contains(it) },
             "the error must list the allowed field names, got '$message'",
         )
     }
@@ -78,8 +78,8 @@ class StrictParsingTest {
             """{"nickname": {"maxLenght": 16}}""" to "nickname.maxLenght",
             """{"permissions": {"nodes": {"11111111-1111-1111-1111-111111111111": {"alow": []}}}}""" to
                 "permissions.nodes[11111111-1111-1111-1111-111111111111].alow",
-            """{"firstLineTemplate": [{"type": "name", "seperator": " "}]}""" to
-                "firstLineTemplate[0].seperator",
+            """{"displayTemplate": [{"type": "name", "seperator": " "}]}""" to
+                "displayTemplate[0].seperator",
             """{"channels": {"chatTemplate": [{"type": "name", "seperator": " "}]}}""" to
                 "channels.chatTemplate[0].seperator",
             """{"secondLineRules": [{"id": "r", "template": "x", "prioity": 1}]}""" to
@@ -111,7 +111,7 @@ class StrictParsingTest {
             """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d"}]}""" to "titles[0].text",
             """{"secondLineRules": [{"template": "x"}]}""" to "secondLineRules[0].id",
             """{"secondLineRules": [{"id": "r"}]}""" to "secondLineRules[0].template",
-            """{"firstLineTemplate": [{"separator": " "}]}""" to "firstLineTemplate[0].type",
+            """{"displayTemplate": [{"separator": " "}]}""" to "displayTemplate[0].type",
             """{"channels": {"chatTemplate": [{}]}}""" to "channels.chatTemplate[0].type",
         )) {
             val errors = errorsFor(json)
@@ -137,7 +137,7 @@ class StrictParsingTest {
           "nickname": {"maxLength": 16, "minLength": 3, "pattern": "[A-Za-z0-9_]+",
                         "reservedNames": ["server"], "allowSet": true},
           "permissions": {"nodes": {}},
-          "firstLineTemplate": [
+          "displayTemplate": [
             {"type": "prefixes", "separator": " ", "separatorStyle": "&7"},
             {"type": "name", "separator": ""},
             {"type": "suffixes", "separator": " "}

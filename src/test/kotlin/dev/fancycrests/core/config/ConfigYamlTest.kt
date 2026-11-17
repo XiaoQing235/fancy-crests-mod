@@ -33,7 +33,7 @@ class ConfigYamlTest {
             assertEquals(before.channels, after.channels)
             assertEquals(before.equipment, after.equipment)
             assertEquals(before.nickname.pattern.pattern(), after.nickname.pattern.pattern())
-            assertEquals(before.firstLineTemplate, after.firstLineTemplate)
+            assertEquals(before.displayTemplate, after.displayTemplate)
             assertEquals(before.render, after.render)
             assertEquals(before.titles, after.titles)
         } finally {

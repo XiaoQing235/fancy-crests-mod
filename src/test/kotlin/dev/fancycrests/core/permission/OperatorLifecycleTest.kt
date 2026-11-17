@@ -45,7 +45,7 @@ class OperatorLifecycleTest {
 
     private fun config(titlePermission: String) = """
         channels: {headRender: false, chat: false, tabList: false}
-        firstLineTemplate: [{type: name}]
+        displayTemplate: [{type: name}]
         titles: [{id: vip, slot: prefix, displayName: VIP, text: VIP, permission: "$titlePermission"}]
         secondLineRules: [{id: staff, priority: 10, condition: {permission: example.rule.staff}, template: STAFF}]
     """.trimIndent()

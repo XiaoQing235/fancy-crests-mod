@@ -14,7 +14,7 @@ internal object ConfigYamlComments {
             # Display channels
             # Enable overhead names, chat, tab list and placeholder exports independently.
             # Optional overrides: headRenderTemplate, chatTemplate and tabListTemplate.
-            # Optional per-channel templates inherit firstLineTemplate when omitted; [] disables the line.
+            # Optional per-channel templates inherit displayTemplate when omitted; [] disables the line.
         """.trimIndent(),
         "equipment" to """
             # Equipment limits
@@ -34,7 +34,7 @@ internal object ConfigYamlComments {
             #       allow: ["fancycrests.nickname.set"]
             #       deny: ["fancycrests.nickname.bypass"]
         """.trimIndent(),
-        "firstLineTemplate" to """
+        "displayTemplate" to """
             # First-line template
             # Combine prefixes, name and suffixes in order; separator joins the pieces.
             # separatorStyle is optional and accepts & colour codes.

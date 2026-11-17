@@ -103,7 +103,7 @@ object TestFixtures {
                 NodeGrants(allow[uuid] ?: emptyList(), deny[uuid] ?: emptyList())
             },
         ),
-        firstLineTemplate = listOf(
+        displayTemplate = listOf(
             TemplateSegment(TemplateSegmentType.PREFIXES, " ", null),
             TemplateSegment(TemplateSegmentType.NAME, "", null),
             TemplateSegment(TemplateSegmentType.SUFFIXES, " ", null),
