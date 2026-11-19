@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
+import net.minecraft.world.item.component.ItemLore
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -157,6 +158,8 @@ data class TitleConfig(
     val sortOrder: Int,
 )
 
+private const val DEFAULT_NAMETAG_PREVIEW_LINES = 10
+
 /** Fully validated, immutable configuration snapshot. */
 data class FancyCrestsConfig(
     val channels: ChannelsConfig,
@@ -170,6 +173,7 @@ data class FancyCrestsConfig(
     val nametagLines: List<NametagLineConfig> = listOf(
         NametagLineConfig("%fancycrests:display%", false, NametagLineConfig.DEFAULT_REFRESH_TICKS, false),
     ),
+    val nametagPreviewLines: Int = DEFAULT_NAMETAG_PREVIEW_LINES,
 ) {
     /** Builds the immutable catalog entries (text parsed to Components). */
     fun toTitleDefinitions(): Map<TitleId, TitleDefinition> {
@@ -717,7 +721,7 @@ class ConfigService(
         val TEMPLATE_SEGMENT = setOf("type", "separator", "separatorStyle")
         val CHANNEL_TEMPLATE_SEGMENT = setOf("type", "separator", "separatorStyle", "segmentSeparator")
         val NAMED_CONDITION = setOf("conditions", "type", "true", "false")
-        val NAMETAG = setOf("lines")
+        val NAMETAG = setOf("lines", "previewLines")
         val NAMETAG_LINE = setOf("content", "seeThrough", "refreshTicks", "selfVisible")
         val RENDER = setOf("distanceBlocks", "offset", "lineSpacing")
         val OFFSET = setOf("x", "y", "z")
@@ -877,9 +881,12 @@ class ConfigService(
             )
         }
 
+        val nametag = root.optObject("nametag", "nametag", errors)
+        nametag.rejectUnknownKeys("nametag", KnownKeys.NAMETAG, errors)
+        val nametagPreviewLines = nametag.strictInt(
+            "previewLines", DEFAULT_NAMETAG_PREVIEW_LINES, "nametag.previewLines", errors, 0..ItemLore.MAX_LINES,
+        )
         val nametagLines = if (root.has("nametag")) {
-            val nametag = root.optObject("nametag", "nametag", errors)
-            nametag.rejectUnknownKeys("nametag", KnownKeys.NAMETAG, errors)
             if (!nametag.has("lines")) errors += ConfigError("nametag.lines", "is required")
             nametag.optArray("lines", "nametag.lines", errors).mapIndexedNotNull { index, element ->
                 val path = "nametag.lines[$index]"
@@ -959,7 +966,10 @@ class ConfigService(
         if (errors.isNotEmpty()) {
             throw ConfigParseException(errors)
         }
-        return FancyCrestsConfig(channels, equipment, nickname, PermissionsConfig(nodes), template, render, titles, namedConditions, nametagLines)
+        return FancyCrestsConfig(
+            channels, equipment, nickname, PermissionsConfig(nodes), template, render, titles, namedConditions,
+            nametagLines, nametagPreviewLines,
+        )
     }
 
     private fun JsonObject.optObject(member: String, path: String, errors: MutableList<ConfigError>): JsonObject {
@@ -1181,6 +1191,7 @@ class ConfigService(
 
         root.add("conditions", JsonObject())
         root.add("nametag", JsonObject().apply {
+            addProperty("previewLines", config.nametagPreviewLines)
             add("lines", JsonArray().apply {
                 for (line in config.nametagLines) add(JsonObject().apply {
                     addProperty("content", line.content)

@@ -56,6 +56,7 @@ internal object ConfigYamlComments {
             # Lines are ordered top to bottom, up to 2147483647; content accepts colours, placeholders and conditions.
             # seeThrough controls visibility through blocks; refreshTicks is 1-72000, default 20.
             # selfVisible permits self-view; players can also use the menu or /fancycrests nametag on|off.
+            # previewLines is the menu tooltip limit (0-256, default 10); 0 hides the preview.
         """.trimIndent(),
         "render" to """
             # Render distance and line placement

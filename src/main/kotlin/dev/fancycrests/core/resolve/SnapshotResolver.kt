@@ -55,6 +55,7 @@ class SnapshotResolver(
         includeHeadLines: Boolean = false,
         previousHeadLines: List<HeadLine>? = null,
         refreshHeadLines: Set<Int>? = null,
+        headLineLimit: Int = Int.MAX_VALUE,
     ): ResolvedDisplay {
         val config = configProvider()
         val effectiveName = state.nickname ?: profileName
@@ -62,7 +63,10 @@ class SnapshotResolver(
             null -> buildDisplayName(config.displayTemplate, state, catalog, effectiveName)
             else -> buildDisplayNameFromConfig(channelTemplate, state, catalog, effectiveName)
         }
-        val headLines = if (includeHeadLines) config.nametagLines.mapIndexed { index, line ->
+        val lines = if (includeHeadLines) {
+            config.nametagLines.subList(0, minOf(headLineLimit, config.nametagLines.size))
+        } else emptyList()
+        val headLines = lines.mapIndexed { index, line ->
             val previous = previousHeadLines?.getOrNull(index)
             if (refreshHeadLines != null && index !in refreshHeadLines && previous != null) {
                 previous
@@ -77,7 +81,7 @@ class SnapshotResolver(
                     line.selfVisible,
                 )
             }
-        } else emptyList()
+        }
         return ResolvedDisplay(displayName, headLines)
     }
 

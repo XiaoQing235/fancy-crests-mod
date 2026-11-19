@@ -16,11 +16,45 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import net.minecraft.network.chat.Component
 
 class NametagLinesTest {
+    @Test
+    fun `menu preview resolves only the first configured lines`() {
+        val state = dev.fancycrests.api.PlayerTitleState(UUID.randomUUID(), emptyList(), emptyList(), "Nick", 0)
+        val config = TestFixtures.config().copy(nametagLines = listOf(
+            NametagLineConfig("%fancycrests:display%", false, 20, false),
+            NametagLineConfig("Second", false, 20, true),
+        ))
+        val resolver = SnapshotResolver(CatalogService(config.toTitleDefinitions()), { config })
+
+        fun preview(limit: Int) = resolver.resolveFor(null, state, "Profile", true, headLineLimit = limit)
+            .headLines.map { it.text.string }
+
+        assertEquals(listOf("Nick"), preview(1))
+        assertEquals(listOf("Nick", "Second"), preview(10))
+        assertEquals(emptyList(), preview(0))
+    }
+
+    @Test
+    fun `menu preview limit defaults to ten and stays within vanilla lore bounds`() {
+        val service = ConfigService(Path.of("unused.yaml"), Executor { it.run() })
+        try {
+            fun load(field: String = "") = service.parseConfig(ConfigYaml.parse(
+                "nametag:\n  lines: []\n$field",
+            ).asJsonObject)
+
+            assertEquals(10, load().nametagPreviewLines)
+            assertEquals(0, load("  previewLines: 0").nametagPreviewLines)
+            assertEquals(256, load("  previewLines: 256").nametagPreviewLines)
+            val error = assertFailsWith<ConfigService.ConfigParseException> { load("  previewLines: 257") }
+            assertTrue(error.errors.any { it.path == "nametag.previewLines" })
+        } finally { service.stop() }
+    }
+
     @Test
     fun `configured line combines display name and named condition`() {
         val uuid = UUID.randomUUID()

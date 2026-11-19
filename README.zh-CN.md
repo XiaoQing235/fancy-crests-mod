@@ -132,6 +132,7 @@
 
 ```yaml
 nametag:
+  previewLines: 10
   lines:
     - content: "%fancycrests:display%"
       seeThrough: false
@@ -144,6 +145,8 @@ nametag:
 ```
 
 头顶行中的 `%fancycrests:display%` 是按显示名称模板拼好的完整内容。`seeThrough` 和 `selfVisible` 默认为 `false`，`refreshTicks` 默认为 20。玩家自己的显示开关默认开启，并会跨重启保存；可使用菜单中的末影之眼或 `/fancycrests nametag on|off` 切换。只有个人开关和该行 `selfVisible` 同时开启，本人才能看见该行。不配置 `nametag` 时使用默认显示名称行；`lines: []` 则不显示头顶行。`render.offset` 设置底部行相对于玩家的位置，`render.lineSpacing` 设置相邻行间距。
+
+将鼠标悬停在菜单顶行正中的玩家头颅上，可按顺序预览已配置的头顶行。`nametag.previewLines` 默认为 10，取值范围为 0–256，设为 0 时隐藏预览。顶行最左侧的末影之眼控制本人可见性。
 
 ## 文本格式
 

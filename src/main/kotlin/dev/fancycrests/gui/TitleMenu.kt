@@ -25,6 +25,7 @@ import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemLore
+import net.minecraft.world.item.component.ResolvableProfile
 import net.minecraft.world.item.component.TooltipDisplay
 
 /** One clickable menu entry. */
@@ -294,12 +295,25 @@ class TitleMenu private constructor(
         if (menuPage == TitleMenuPage.NICKNAME) renderNicknamePage(state)
 
         val ownVisible = core.ownNametagVisible(viewerUuid)
-        backing.setItem(5, ControlItem(Items.ENDER_EYE, "Own nametag", true).copyLore { lore ->
+        backing.setItem(0, ControlItem(Items.ENDER_EYE, "Own nametag", true).copyLore { lore ->
             lore += Component.literal(if (ownVisible) "Visible where allowed" else "Hidden")
                 .withStyle(if (ownVisible) ChatFormatting.GREEN else ChatFormatting.RED)
             lore += Component.literal("Click to change").withStyle(ChatFormatting.GRAY)
         })
-        actions[5] = MenuAction.ToggleOwnNametag
+        actions[0] = MenuAction.ToggleOwnNametag
+
+        val profile = viewer.gameProfile
+        val config = core.configService.current
+        val preview = core.snapshotResolver.resolveFor(
+            config.channels.headRenderTemplate, state, profile.name(),
+            includeHeadLines = true, headLineLimit = config.nametagPreviewLines,
+        )
+        backing.setItem(4, ControlItem(Items.PLAYER_HEAD, profile.name(), true).apply {
+            set(DataComponents.PROFILE, ResolvableProfile.createResolved(profile))
+            set(DataComponents.LORE, ItemLore(preview.headLines.map { line ->
+                withoutItalic(Component.empty().withStyle(ChatFormatting.WHITE).append(line.text))
+            }))
+        })
 
         val canPrev = page > 0
         backing.setItem(45, ControlItem(Items.ARROW, "Previous page", canPrev, showUnavailable = false))

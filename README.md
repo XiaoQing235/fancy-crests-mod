@@ -132,6 +132,7 @@ Configure head text in `nametag.lines`. Each line has its own template, visibili
 
 ```yaml
 nametag:
+  previewLines: 10
   lines:
     - content: "%fancycrests:display%"
       seeThrough: false
@@ -144,6 +145,8 @@ nametag:
 ```
 
 `%fancycrests:display%` in a nametag line is the assembled display-name template. `seeThrough` and `selfVisible` default to `false`; `refreshTicks` defaults to 20. Each player's own-visibility preference defaults to on and is saved across restarts. Use the eye in the menu or `/fancycrests nametag on|off` to change it. A player sees their own line only when both their preference and that line's `selfVisible` are enabled. Omitting `nametag` uses the default display-name line; `lines: []` shows no nametag lines. `render.offset` positions the bottom line relative to the player and `render.lineSpacing` sets the distance between adjacent lines.
+
+Hover over the player head at the center of the menu's top row to preview the configured lines in order. `nametag.previewLines` defaults to 10 and accepts 0–256. A value of 0 hides the preview. The eye at the far left toggles own nametag visibility.
 
 ## Text Formatting
 
