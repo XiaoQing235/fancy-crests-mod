@@ -126,6 +126,7 @@ object CommandSupport {
         Permissions.GRANT,
         Permissions.REVOKE,
         Permissions.INSPECT,
+        Permissions.ADMIN_MENU,
         Permissions.PREVIEW,
         Permissions.RELOAD,
         Permissions.VALIDATE,

@@ -73,6 +73,7 @@ Click the buttons at the top right of the menu to switch between the prefix, suf
 | `grant <player> <titleId>` | Add a local title ownership record |
 | `revoke <player> <titleId>` | Revoke a local title ownership record |
 | `inspect <player>` | Show the player's state, ownership and equipped titles |
+| `menu <player>` | Open the specified player's menu and edit their selections in game |
 | `preview <player>` | Resolve the display name and configured nametag lines without changing state |
 | `reload` | Atomically reload the configuration |
 | `validate` | Validate the configuration file on disk without applying it |
@@ -80,6 +81,8 @@ Click the buttons at the top right of the menu to switch between the prefix, suf
 | `nickname reset <player>` | Reset the specified player's nickname |
 
 Targets can be specified by UUID or exact online player name. Nicknames are not used for player lookups.
+
+In the target's menu, administrators can change equipped titles, nicknames and the player's own nametag visibility. Title eligibility and nickname checks use the target player's permissions. For an offline target, use their UUID.
 
 ## Permissions
 
@@ -92,6 +95,7 @@ Targets can be specified by UUID or exact online player name. Nicknames are not 
 | `fancycrests.admin.grant` | Operators |
 | `fancycrests.admin.revoke` | Operators |
 | `fancycrests.admin.inspect` | Operators |
+| `fancycrests.admin.menu` | Operators |
 | `fancycrests.admin.preview` | Operators |
 | `fancycrests.admin.reload` | Operators |
 | `fancycrests.admin.validate` | Operators |

@@ -1,7 +1,5 @@
 package dev.fancycrests.gui
 
-import dev.fancycrests.api.PermissionVerdict
-import dev.fancycrests.api.Permissions
 import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.selection.SelectionResult
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,6 +24,7 @@ internal class NicknameInputMenu(
     inventory: Inventory,
     private val viewer: ServerPlayer,
     private val core: CoreServices,
+    private val target: TitleMenuTarget,
 ) : AnvilMenu(containerId, inventory, ContainerLevelAccess.NULL) {
     private var input = ""
     private val submitting = AtomicBoolean(false)
@@ -58,18 +57,14 @@ internal class NicknameInputMenu(
 
     override fun clicked(slotIndex: Int, button: Int, action: ContainerInput, player: Player) {
         if (player.uuid != viewer.uuid || slotIndex != RESULT_SLOT || action != ContainerInput.PICKUP || button !in 0..1) return
+        if (!TitleMenuService.canOpen(viewer, core, target)) return
         if (!submitting.compareAndSet(false, true)) return
-        if (core.permissionManager.check(viewer.uuid, Permissions.NICKNAME_SET) != PermissionVerdict.ALLOW) {
-            submitting.set(false)
-            viewer.sendSystemMessage(Component.literal("You lack permission to change your nickname.").withStyle(ChatFormatting.RED))
-            return
-        }
         val nickname = input
-        core.selectionService.setCustomNickname(viewer.uuid, nickname, "menu") { result ->
+        core.selectionService.setCustomNickname(target.uuid, nickname, target.changeReason) { result ->
             try {
                 sendNicknameResult(viewer, result, nickname)
                 if (result is SelectionResult.Success && viewer.containerMenu === this) {
-                    TitleMenuService.open(viewer, core, TitleMenuPage.NICKNAME)
+                    TitleMenuService.open(viewer, core, target, TitleMenuPage.NICKNAME)
                 }
             } finally {
                 submitting.set(false)
@@ -87,12 +82,13 @@ internal class NicknameInputMenu(
     }
 
     companion object {
-        fun open(viewer: ServerPlayer, core: CoreServices) {
+        fun open(viewer: ServerPlayer, core: CoreServices, target: TitleMenuTarget) {
             viewer.openMenu(object : MenuProvider {
-                override fun getDisplayName(): Component = Component.literal("Enter nickname")
+                override fun getDisplayName(): Component =
+                    Component.literal(if (target.inspected) "Nickname: ${target.name}" else "Enter nickname")
 
                 override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
-                    NicknameInputMenu(containerId, inventory, viewer, core)
+                    NicknameInputMenu(containerId, inventory, viewer, core, target)
             })
         }
     }

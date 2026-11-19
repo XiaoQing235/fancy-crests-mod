@@ -28,9 +28,10 @@ import net.minecraft.network.chat.Component
  *
  * Player commands: menu, equip <prefix|suffix> <id>,
  * unequip <prefix|suffix> <id|all>, nickname <text>, nickname reset.
- * Admin commands (op >= 2 by default, console always allowed):
+ * Admin commands (operators by default):
  * nickname reset <player>, grant/revoke <player> <id>,
  * inspect <player>, preview <player>, reload, validate, diagnose.
+ * The admin menu command, menu <player>, needs an in-game viewer.
  *
  * Targets are UUIDs or exact online player names; nicknames are never
  * accepted. Permission checks run through the core permission service so
@@ -53,7 +54,22 @@ object FancyCrestsCommands {
     fun build(core: CoreServices, rootName: String): LiteralArgumentBuilder<CommandSourceStack> {
         val root = Commands.literal(rootName)
 
-        root.then(Commands.literal("menu").executes { ctx -> runMenu(ctx, core) })
+        root.then(
+            Commands.literal("menu")
+                .executes { ctx -> runMenu(ctx, core) }
+                .then(
+                    Commands.argument("player", StringArgumentType.word())
+                        .suggests { ctx, builder ->
+                            if (ctx.source.player != null && core.isStarted &&
+                                CommandSupport.hasPermission(ctx.source, core, Permissions.ADMIN_MENU)
+                            ) {
+                                CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
+                            }
+                            builder.buildFuture()
+                        }
+                        .executes { ctx -> runInspectMenu(ctx, core) },
+                ),
+        )
         root.then(Commands.literal("nametag")
             .then(Commands.literal("on").executes { ctx -> runOwnNametag(ctx, core, true) })
             .then(Commands.literal("off").executes { ctx -> runOwnNametag(ctx, core, false) }))
@@ -216,6 +232,15 @@ object FancyCrestsCommands {
         val player = CommandSupport.requirePlayer(source) ?: return 0
         if (!CommandSupport.requirePermission(source, core, Permissions.MENU)) return 0
         return if (TitleMenuService.open(player, core)) Command.SINGLE_SUCCESS else 0
+    }
+
+    private fun runInspectMenu(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
+        val source = ctx.source
+        val viewer = CommandSupport.requirePlayer(source) ?: return 0
+        if (!core.isStarted) return source.fail("Fancy Crests is still starting; try again in a moment.")
+        if (!CommandSupport.requirePermission(source, core, Permissions.ADMIN_MENU)) return 0
+        val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
+        return if (TitleMenuService.openInspect(viewer, core, source.server, target.uuid)) Command.SINGLE_SUCCESS else 0
     }
 
     private fun runOwnNametag(ctx: CommandContext<CommandSourceStack>, core: CoreServices, visible: Boolean): Int {

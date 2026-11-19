@@ -23,6 +23,7 @@ object Permissions {
     const val GRANT = "fancycrests.admin.grant"
     const val REVOKE = "fancycrests.admin.revoke"
     const val INSPECT = "fancycrests.admin.inspect"
+    const val ADMIN_MENU = "fancycrests.admin.menu"
     const val PREVIEW = "fancycrests.admin.preview"
     const val RELOAD = "fancycrests.admin.reload"
     const val VALIDATE = "fancycrests.admin.validate"

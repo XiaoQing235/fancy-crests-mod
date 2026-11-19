@@ -25,7 +25,6 @@ import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemLore
-import net.minecraft.world.item.component.ResolvableProfile
 import net.minecraft.world.item.component.TooltipDisplay
 
 /** One clickable menu entry. */
@@ -83,6 +82,7 @@ class TitleMenu private constructor(
     playerInventory: Inventory,
     private val viewer: ServerPlayer,
     private val core: CoreServices,
+    private val target: TitleMenuTarget,
     private var menuPage: TitleMenuPage,
     private val backing: SimpleContainer,
 ) : ChestMenu(MenuType.GENERIC_9x6, containerId, playerInventory, backing, ROWS) {
@@ -92,8 +92,9 @@ class TitleMenu private constructor(
         playerInventory: Inventory,
         viewer: ServerPlayer,
         core: CoreServices,
+        target: TitleMenuTarget,
         menuPage: TitleMenuPage,
-    ) : this(containerId, playerInventory, viewer, core, menuPage, SimpleContainer(ROWS * 9))
+    ) : this(containerId, playerInventory, viewer, core, target, menuPage, SimpleContainer(ROWS * 9))
 
     private val viewerUuid: UUID = viewer.gameProfile.id()
 
@@ -143,8 +144,9 @@ class TitleMenu private constructor(
     // ------------------------------------------------------------------
 
     private fun onMenuClick(slot: Int) {
-        when (val action = actions[slot]) {
-            null -> Unit
+        val action = actions[slot] ?: return
+        if (!TitleMenuService.canOpen(viewer, core, target)) return
+        when (action) {
             MenuAction.PreviousPage -> {
                 if (page > 0) {
                     page -= 1
@@ -158,11 +160,9 @@ class TitleMenu private constructor(
                 }
             }
             is MenuAction.OpenPage -> {
-                if (TitleMenuService.canOpen(viewer, core)) {
-                    menuPage = action.page
-                    page = 0
-                    renderPage()
-                }
+                menuPage = action.page
+                page = 0
+                renderPage()
             }
             MenuAction.EditNickname -> openNicknameInput()
             MenuAction.ResetNickname -> resetNickname()
@@ -188,7 +188,7 @@ class TitleMenu private constructor(
             return
         }
 
-        val state = core.selectionService.stateOf(viewerUuid)
+        val state = core.selectionService.stateOf(target.uuid)
         val equipped = when (action.slot) {
             TitleSlot.PREFIX -> state.prefixes
             TitleSlot.SUFFIX -> state.suffixes
@@ -224,15 +224,15 @@ class TitleMenu private constructor(
                 // would swallow every future click (same ordering as the
                 // staleness path above).
                 clickInFlight.set(false)
-                (viewer.containerMenu as? TitleMenu)?.renderPage()
+                refreshOpenPage()
             }
         }
         if (alreadyEquipped) {
             core.selectionService.unequip(
-                viewerUuid,
+                target.uuid,
                 action.slot,
                 UnequipTarget.One(action.titleId),
-                "menu",
+                target.changeReason,
                 callback,
             )
         } else {
@@ -240,9 +240,9 @@ class TitleMenu private constructor(
             // natural expectation; a catalog swap mid-session cannot equip a
             // title into the wrong slot unnoticed (SLOT_MISMATCH instead).
             core.selectionService.equip(
-                viewerUuid,
+                target.uuid,
                 action.titleId,
-                "menu",
+                target.changeReason,
                 expectedSlot = action.slot,
                 callback = callback,
             )
@@ -256,8 +256,13 @@ class TitleMenu private constructor(
     private fun captureVersion() = MenuVersion(
         catalog = core.catalogService.version,
         config = core.configService.version,
-        revision = core.selectionService.stateOf(viewerUuid).revision,
+        revision = core.selectionService.stateOf(target.uuid).revision,
     )
+
+    private fun refreshOpenPage() {
+        val menu = viewer.containerMenu as? TitleMenu ?: return
+        if (menu.target.uuid == target.uuid) menu.renderPage()
+    }
 
     private fun sortedTitles(): List<TitleDefinition> = titlesForPage(core.catalogService.all(), menuPage)
 
@@ -273,7 +278,7 @@ class TitleMenu private constructor(
         if (page > pages - 1) page = pages - 1
         if (page < 0) page = 0
 
-        val state = core.selectionService.stateOf(viewerUuid)
+        val state = core.selectionService.stateOf(target.uuid)
         actions.clear()
         val border = ItemStack(Items.STAINED_GLASS_PANE.gray()).apply {
             set(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay(true, TooltipDisplay.DEFAULT.hiddenComponents()))
@@ -288,13 +293,13 @@ class TitleMenu private constructor(
                 TitleSlot.SUFFIX -> core.configService.current.equipment.maxSuffixes
             }
             val slot = 9 + index
-            backing.setItem(slot, titleItem(definition, state, core.selectionService.isEligible(viewerUuid, definition.id), limit))
+            backing.setItem(slot, titleItem(definition, state, core.selectionService.isEligible(target.uuid, definition.id), limit))
             actions[slot] = MenuAction.ToggleTitle(definition.id, definition.slot)
         }
 
         if (menuPage == TitleMenuPage.NICKNAME) renderNicknamePage(state)
 
-        val ownVisible = core.ownNametagVisible(viewerUuid)
+        val ownVisible = core.ownNametagVisible(target.uuid)
         backing.setItem(0, ControlItem(Items.ENDER_EYE, "Own nametag", true).copyLore { lore ->
             lore += Component.literal(if (ownVisible) "Visible where allowed" else "Hidden")
                 .withStyle(if (ownVisible) ChatFormatting.GREEN else ChatFormatting.RED)
@@ -302,14 +307,13 @@ class TitleMenu private constructor(
         })
         actions[0] = MenuAction.ToggleOwnNametag
 
-        val profile = viewer.gameProfile
         val config = core.configService.current
         val preview = core.snapshotResolver.resolveFor(
-            config.channels.headRenderTemplate, state, profile.name(),
+            config.channels.headRenderTemplate, state, target.name,
             includeHeadLines = true, headLineLimit = config.nametagPreviewLines,
         )
-        backing.setItem(4, ControlItem(Items.PLAYER_HEAD, profile.name(), true).apply {
-            set(DataComponents.PROFILE, ResolvableProfile.createResolved(profile))
+        backing.setItem(4, ControlItem(Items.PLAYER_HEAD, target.name, true).apply {
+            set(DataComponents.PROFILE, target.profile)
             set(DataComponents.LORE, ItemLore(preview.headLines.map { line ->
                 withoutItalic(Component.empty().withStyle(ChatFormatting.WHITE).append(line.text))
             }))
@@ -330,12 +334,12 @@ class TitleMenu private constructor(
             Triple(7, TitleMenuPage.SUFFIX, Items.DIAMOND),
             Triple(8, TitleMenuPage.NICKNAME, Items.EMERALD),
         )
-        for ((index, target, item) in navigation) {
-            backing.setItem(index, ControlItem(item, target.label, true).copyLore { lore ->
-                lore += Component.literal(if (target == menuPage) "Current menu" else "Click to open")
-                    .withStyle(if (target == menuPage) ChatFormatting.GRAY else ChatFormatting.GREEN)
+        for ((index, destination, item) in navigation) {
+            backing.setItem(index, ControlItem(item, destination.label, true).copyLore { lore ->
+                lore += Component.literal(if (destination == menuPage) "Current menu" else "Click to open")
+                    .withStyle(if (destination == menuPage) ChatFormatting.GRAY else ChatFormatting.GREEN)
             })
-            if (target != menuPage) actions[index] = MenuAction.OpenPage(target)
+            if (destination != menuPage) actions[index] = MenuAction.OpenPage(destination)
         }
         broadcastChanges()
     }
@@ -350,19 +354,20 @@ class TitleMenu private constructor(
             else if (nicknameConfig.allowSet) actions[slot] = MenuAction.SelectNickname(text)
         }
 
-        val permitted = core.permissionManager.check(viewerUuid, Permissions.NICKNAME_SET) == PermissionVerdict.ALLOW
+        val permitted = core.permissionManager.check(target.uuid, Permissions.NICKNAME_SET) == PermissionVerdict.ALLOW
         val canEdit = permitted && nicknameConfig.allowSet
         val canReset = state.nickname != null
         backing.setItem(46, ControlItem(Items.NAME_TAG, "Custom nickname", canEdit).copyLore { lore ->
             lore += Component.literal("Current: ${state.nickname ?: "(profile name)"}").withStyle(ChatFormatting.GRAY)
             lore += Component.literal(
                 when {
-                    !permitted -> "You lack permission to set a custom nickname"
+                    !permitted -> if (target.inspected) "${target.name} lacks permission to set a custom nickname"
+                        else "You lack permission to set a custom nickname"
                     !nicknameConfig.allowSet -> "Nicknames are disabled"
                     else -> "Click to enter a nickname"
                 },
             ).withStyle(if (canEdit) ChatFormatting.GREEN else ChatFormatting.RED)
-            if (canEdit && nicknameConfig.maxLength > net.minecraft.world.inventory.AnvilMenu.MAX_NAME_LENGTH) {
+            if (!target.inspected && canEdit && nicknameConfig.maxLength > net.minecraft.world.inventory.AnvilMenu.MAX_NAME_LENGTH) {
                 lore += Component.literal("For names over 50 characters, use /fancycrests nickname.").withStyle(ChatFormatting.GRAY)
             }
         })
@@ -370,7 +375,7 @@ class TitleMenu private constructor(
 
         backing.setItem(47, ControlItem(Items.BARRIER, "Reset nickname", canReset).copyLore { lore ->
             lore += Component.literal(
-                if (canReset) "Click to restore your profile name" else "No nickname to reset",
+                if (canReset) "Click to restore the profile name" else "No nickname to reset",
             ).withStyle(if (canReset) ChatFormatting.RED else ChatFormatting.GRAY)
         })
         if (canReset) actions[47] = MenuAction.ResetNickname
@@ -378,22 +383,18 @@ class TitleMenu private constructor(
 
     private fun toggleOwnNametag() {
         if (!clickInFlight.compareAndSet(false, true)) return
-        if (!TitleMenuService.canOpen(viewer, core)) {
-            clickInFlight.set(false)
-            return
-        }
-        core.setOwnNametagVisible(viewerUuid, !core.ownNametagVisible(viewerUuid)) { error ->
+        core.setOwnNametagVisible(target.uuid, !core.ownNametagVisible(target.uuid)) { error ->
             if (error != null) viewer.sendSystemMessage(
                 Component.literal("Could not save nametag preference: ${error.message}").withStyle(ChatFormatting.RED),
             )
             clickInFlight.set(false)
-            (viewer.containerMenu as? TitleMenu)?.renderPage()
+            refreshOpenPage()
         }
     }
 
     private fun openNicknameInput() {
         if (!nicknameAllowed(requireEnabled = true, requireCustom = true)) return
-        NicknameInputMenu.open(viewer, core)
+        NicknameInputMenu.open(viewer, core, target)
     }
 
     private fun selectNickname(text: String) {
@@ -402,12 +403,12 @@ class TitleMenu private constructor(
             clickInFlight.set(false)
             return
         }
-        core.selectionService.selectNicknamePreset(viewerUuid, text, "menu") { result ->
+        core.selectionService.selectNicknamePreset(target.uuid, text, target.changeReason) { result ->
             try {
                 sendNicknameResult(viewer, result, text)
             } finally {
                 clickInFlight.set(false)
-                (viewer.containerMenu as? TitleMenu)?.renderPage()
+                refreshOpenPage()
             }
         }
     }
@@ -418,12 +419,12 @@ class TitleMenu private constructor(
             clickInFlight.set(false)
             return
         }
-        core.selectionService.setNickname(viewerUuid, null, "menu") { result ->
+        core.selectionService.setNickname(target.uuid, null, target.changeReason) { result ->
             try {
                 sendNicknameResult(viewer, result, null)
             } finally {
                 clickInFlight.set(false)
-                (viewer.containerMenu as? TitleMenu)?.renderPage()
+                refreshOpenPage()
             }
         }
     }
@@ -434,9 +435,10 @@ class TitleMenu private constructor(
             viewer.sendSystemMessage(Component.literal("The menu changed; please click again.").withStyle(ChatFormatting.YELLOW))
             return false
         }
-        if (!TitleMenuService.canOpen(viewer, core)) return false
-        if (requireCustom && core.permissionManager.check(viewerUuid, Permissions.NICKNAME_SET) != PermissionVerdict.ALLOW) {
-            viewer.sendSystemMessage(Component.literal("You lack permission to set a custom nickname.").withStyle(ChatFormatting.RED))
+        if (requireCustom && core.permissionManager.check(target.uuid, Permissions.NICKNAME_SET) != PermissionVerdict.ALLOW) {
+            viewer.sendSystemMessage(
+                Component.literal("Custom nickname permission is required for ${target.name}.").withStyle(ChatFormatting.RED),
+            )
             return false
         }
         if (requireEnabled && !core.configService.current.nickname.allowSet) {
@@ -453,7 +455,7 @@ class TitleMenu private constructor(
             RejectionReason.SLOT_MISMATCH -> "'$titleName' belongs to the other slot$detail"
             RejectionReason.ALREADY_EQUIPPED -> "'$titleName' is already equipped$detail"
             RejectionReason.LIMIT_REACHED -> "Equip limit reached$detail"
-            RejectionReason.NOT_ELIGIBLE -> "You do not own '$titleName' and lack its permission$detail"
+            RejectionReason.NOT_ELIGIBLE -> "'$titleName' is unavailable to ${target.name}$detail"
             RejectionReason.EVENT_CANCELLED -> "Cancelled by an event listener$detail"
             else -> "'$titleName' could not be changed$detail"
         }

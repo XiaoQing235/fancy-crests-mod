@@ -93,6 +93,7 @@ object NodeDefaults {
         node(Permissions.GRANT, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node(Permissions.REVOKE, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node(Permissions.INSPECT, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
+        node(Permissions.ADMIN_MENU, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node(Permissions.PREVIEW, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node(Permissions.RELOAD, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node(Permissions.VALIDATE, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)

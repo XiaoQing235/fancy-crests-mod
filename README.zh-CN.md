@@ -73,6 +73,7 @@
 | `grant <player> <titleId>`  | 添加本地称号所有权记录             |
 | `revoke <player> <titleId>` | 撤销本地称号所有权记录             |
 | `inspect <player>`          | 显示玩家状态、所有权和已装备称号   |
+| `menu <player>`             | 在游戏内打开指定玩家的菜单并代为配置 |
 | `preview <player>`          | 解析显示名称及各头顶行，但不修改状态 |
 | `reload`                    | 原子重载配置                       |
 | `validate`                  | 校验磁盘上的配置文件，但不应用配置 |
@@ -80,6 +81,8 @@
 | `nickname reset <player>`   | 重置指定玩家的昵称                 |
 
 指定目标时可以使用 UUID，也可以使用精确匹配的在线玩家名称。需要注意，查找玩家时不会匹配昵称。
+
+管理员可以在目标菜单中代为调整称号、昵称和目标玩家的本人头顶可见性。称号资格与昵称权限按目标玩家校验。目标离线时使用 UUID。
 
 ## 权限
 
@@ -92,6 +95,7 @@
 | `fancycrests.admin.grant`              | 管理员                     |
 | `fancycrests.admin.revoke`             | 管理员                     |
 | `fancycrests.admin.inspect`            | 管理员                     |
+| `fancycrests.admin.menu`               | 管理员                     |
 | `fancycrests.admin.preview`            | 管理员                     |
 | `fancycrests.admin.reload`             | 管理员                     |
 | `fancycrests.admin.validate`           | 管理员                     |

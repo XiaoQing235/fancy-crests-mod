@@ -3,13 +3,26 @@ package dev.fancycrests.gui
 import dev.fancycrests.api.Permissions
 import dev.fancycrests.api.PermissionVerdict
 import dev.fancycrests.core.CoreServices
+import java.util.UUID
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.MenuProvider
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.item.component.ResolvableProfile
+
+internal data class TitleMenuTarget(
+    val uuid: UUID,
+    val name: String,
+    val profile: ResolvableProfile,
+    val inspected: Boolean = false,
+) {
+    val accessPermission: String get() = if (inspected) Permissions.ADMIN_MENU else Permissions.MENU
+    val changeReason: String get() = if (inspected) "admin-menu" else "menu"
+}
 
 /**
  * Opens the native chest title menu for a player (P3 GUI entry point).
@@ -21,16 +34,30 @@ import net.minecraft.world.inventory.AbstractContainerMenu
 object TitleMenuService {
 
     /** Opens the menu for [player]; returns true when a menu was opened. */
-    fun open(player: ServerPlayer, core: CoreServices): Boolean = open(player, core, TitleMenuPage.PREFIX)
-
-    internal fun open(player: ServerPlayer, core: CoreServices, page: TitleMenuPage): Boolean {
-        if (!canOpen(player, core)) return false
-        player.openMenu(TitleMenuProvider(player, core, page))
-        return true
+    fun open(player: ServerPlayer, core: CoreServices): Boolean {
+        val profile = player.gameProfile
+        val target = TitleMenuTarget(profile.id(), profile.name(), ResolvableProfile.createResolved(profile))
+        return open(player, core, target, TitleMenuPage.PREFIX)
     }
 
-    /** Recheck access before opening or switching menu pages. */
-    internal fun canOpen(player: ServerPlayer, core: CoreServices): Boolean {
+    internal fun openInspect(viewer: ServerPlayer, core: CoreServices, server: MinecraftServer, uuid: UUID): Boolean {
+        val profile = server.playerList.getPlayer(uuid)?.gameProfile
+        val target = TitleMenuTarget(
+            uuid = uuid,
+            name = profile?.name() ?: server.services().nameToIdCache().get(uuid).orElse(null)?.name() ?: uuid.toString(),
+            profile = profile?.let(ResolvableProfile::createResolved) ?: ResolvableProfile.createUnresolved(uuid),
+            inspected = true,
+        )
+        return open(viewer, core, target, TitleMenuPage.PREFIX)
+    }
+
+    internal fun open(viewer: ServerPlayer, core: CoreServices, target: TitleMenuTarget, page: TitleMenuPage): Boolean {
+        if (!canOpen(viewer, core, target)) return false
+        return viewer.openMenu(TitleMenuProvider(viewer, core, target, page)).isPresent
+    }
+
+    /** Recheck the viewer's access before opening the menu or acting on the target. */
+    internal fun canOpen(player: ServerPlayer, core: CoreServices, target: TitleMenuTarget): Boolean {
         if (!core.isStarted) {
             player.sendSystemMessage(
                 Component.literal("Fancy Crests is still starting; try again in a moment.")
@@ -39,9 +66,9 @@ object TitleMenuService {
             return false
         }
         val uuid = player.gameProfile.id()
-        if (core.permissionManager.check(uuid, Permissions.MENU) != PermissionVerdict.ALLOW) {
+        if (core.permissionManager.check(uuid, target.accessPermission) != PermissionVerdict.ALLOW) {
             player.sendSystemMessage(
-                Component.literal("You lack permission '${Permissions.MENU}' to open the title menu.")
+                Component.literal("You lack permission '${target.accessPermission}' to open this title menu.")
                     .withStyle(ChatFormatting.RED),
             )
             return false
@@ -54,11 +81,13 @@ object TitleMenuService {
 private class TitleMenuProvider(
     private val viewer: ServerPlayer,
     private val core: CoreServices,
+    private val target: TitleMenuTarget,
     private val page: TitleMenuPage,
 ) : MenuProvider {
 
-    override fun getDisplayName(): Component = Component.literal("Fancy Crests")
+    override fun getDisplayName(): Component =
+        Component.literal(if (target.inspected) "Fancy Crests: ${target.name}" else "Fancy Crests")
 
     override fun createMenu(containerId: Int, playerInventory: Inventory, player: Player): AbstractContainerMenu =
-        TitleMenu(containerId, playerInventory, viewer, core, page)
+        TitleMenu(containerId, playerInventory, viewer, core, target, page)
 }

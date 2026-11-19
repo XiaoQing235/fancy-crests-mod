@@ -92,9 +92,24 @@ class OperatorPermissionTest {
     fun `ordinary player defaults remain unchanged`() {
         val manager = PermissionManager(adapter, isConfiguredNode = { it == "example.title.vip" })
         assertEquals(PermissionVerdict.ALLOW, manager.check(uuid, Permissions.MENU))
+        assertEquals(PermissionVerdict.DENY, manager.check(uuid, Permissions.ADMIN_MENU))
         assertEquals(PermissionVerdict.DENY, manager.check(uuid, Permissions.NICKNAME_SET))
         assertEquals(PermissionVerdict.DENY, manager.check(uuid, Permissions.NICKNAME_BYPASS_RESERVED))
         assertEquals(PermissionVerdict.DENY, manager.check(uuid, Permissions.RELOAD))
         assertEquals(PermissionVerdict.UNDEFINED, manager.check(uuid, "example.title.vip"))
+    }
+
+    @Test
+    fun `read only inspect permission does not grant access to edit another player's menu`() {
+        val builtIn = BuiltInBackend().apply {
+            reload(mapOf(uuid to NodeGrants(allow = listOf(Permissions.INSPECT), deny = emptyList())))
+        }
+        val manager = PermissionManager(adapter, listOf(builtIn))
+        assertEquals(PermissionVerdict.ALLOW, manager.check(uuid, Permissions.INSPECT))
+        assertEquals(PermissionVerdict.DENY, manager.check(uuid, Permissions.ADMIN_MENU))
+
+        adapter.operators = mapOf(uuid to 4)
+        builtIn.reload(mapOf(uuid to NodeGrants(allow = emptyList(), deny = listOf(Permissions.ADMIN_MENU))))
+        assertEquals(PermissionVerdict.DENY, manager.check(uuid, Permissions.ADMIN_MENU))
     }
 }
