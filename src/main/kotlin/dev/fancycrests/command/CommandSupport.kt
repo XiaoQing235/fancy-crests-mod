@@ -41,6 +41,7 @@ object CommandSupport {
      * (OP_LEVEL 2) is registered in NodeDefaults like every admin node.
      */
     const val ADMIN_NICKNAME_RESET = "fancycrests.admin.nickname_reset"
+    const val ADMIN_NICKNAME_SET = "fancycrests.admin.nickname_set"
 
     private val UNKNOWN_PLAYER = DynamicCommandExceptionType { name ->
         Component.literal("No player matches '$name'. Only exact online player names and UUIDs are accepted; nicknames are never used as targets.")
@@ -132,6 +133,7 @@ object CommandSupport {
         Permissions.VALIDATE,
         Permissions.DIAGNOSE,
         ADMIN_NICKNAME_RESET,
+        ADMIN_NICKNAME_SET,
     )
 }
 

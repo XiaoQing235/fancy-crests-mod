@@ -53,6 +53,7 @@ object FancyCrestsCommands {
     /** Builds one root literal with the full subtree. */
     fun build(core: CoreServices, rootName: String): LiteralArgumentBuilder<CommandSourceStack> {
         val root = Commands.literal(rootName)
+        root.then(AdminCommands.build(core))
 
         root.then(
             Commands.literal("menu")
@@ -318,24 +319,41 @@ object FancyCrestsCommands {
      * this command is the explicit admin action).
      */
     private fun runAdminNicknameReset(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
-        val source = ctx.source
-        if (!CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_NICKNAME_RESET)) return 0
+        if (!CommandSupport.requirePermission(ctx.source, core, CommandSupport.ADMIN_NICKNAME_RESET)) return 0
         val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
-        core.selectionService.setNickname(target.uuid, null, "admin-reset") { result ->
+        return changeAdminNickname(ctx.source, core, target, null)
+    }
+
+    internal fun changeAdminNickname(
+        source: CommandSourceStack,
+        core: CoreServices,
+        target: TargetResolution.Resolved,
+        nickname: String?,
+        onComplete: (Boolean) -> Unit = {},
+    ): Int {
+        val node = if (nickname == null) CommandSupport.ADMIN_NICKNAME_RESET else CommandSupport.ADMIN_NICKNAME_SET
+        if (!CommandSupport.requirePermission(source, core, node)) return 0
+        val reason = if (nickname == null) "admin-reset" else "admin-set"
+        core.selectionService.setNickname(target.uuid, nickname, reason) { result ->
+            val message = if (nickname == null) "Reset nickname of ${target.displayName}."
+            else "Set nickname of ${target.displayName} to '$nickname'."
             reportResult(
                 source,
                 result,
-                successText =
-                "Reset nickname of ${target.displayName} (${target.uuid}); they are shown as their profile name again.",
+                successText = message,
             )
             if (result is SelectionResult.Success) {
                 // Best effort; a no-op if the target is offline.
                 core.serverAdapter.sendSystemMessage(
                     target.uuid,
-                    Component.literal("An administrator reset your nickname; you are shown as your profile name again.")
+                    Component.literal(
+                        if (nickname == null) "An administrator reset your nickname."
+                        else "An administrator set your nickname to '$nickname'.",
+                    )
                         .withStyle(ChatFormatting.YELLOW),
                 )
             }
+            onComplete(result is SelectionResult.Success)
         }
         return Command.SINGLE_SUCCESS
     }
@@ -346,6 +364,19 @@ object FancyCrestsCommands {
         if (!CommandSupport.requirePermission(source, core, node)) return 0
         val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
         val titleId = TitleId(StringArgumentType.getString(ctx, "titleId"))
+        return changeTitleGrant(source, core, target, titleId, grant)
+    }
+
+    internal fun changeTitleGrant(
+        source: CommandSourceStack,
+        core: CoreServices,
+        target: TargetResolution.Resolved,
+        titleId: TitleId,
+        grant: Boolean,
+        onComplete: () -> Unit = {},
+    ): Int {
+        val node = if (grant) Permissions.GRANT else Permissions.REVOKE
+        if (!CommandSupport.requirePermission(source, core, node)) return 0
         val callback: (SelectionResult) -> Unit = { result ->
             reportResult(
                 source,
@@ -367,6 +398,7 @@ object FancyCrestsCommands {
                 )
                 core.serverAdapter.sendSystemMessage(target.uuid, notice)
             }
+            onComplete()
         }
         if (grant) {
             core.selectionService.grant(target.uuid, titleId, "local", "command", callback)

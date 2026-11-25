@@ -18,13 +18,13 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemLore
 
-/** Vanilla anvil input with display-only items; no item or experience is consumed. */
-internal class NicknameInputMenu(
+/** Vanilla anvil text input with display-only items; no item or experience is consumed. */
+internal class TextInputMenu(
     containerId: Int,
     inventory: Inventory,
     private val viewer: ServerPlayer,
-    private val core: CoreServices,
-    private val target: TitleMenuTarget,
+    private val submit: (String, (Boolean) -> Unit) -> Unit,
+    private val reopen: () -> Unit,
 ) : AnvilMenu(containerId, inventory, ContainerLevelAccess.NULL) {
     private var input = ""
     private val submitting = AtomicBoolean(false)
@@ -57,14 +57,11 @@ internal class NicknameInputMenu(
 
     override fun clicked(slotIndex: Int, button: Int, action: ContainerInput, player: Player) {
         if (player.uuid != viewer.uuid || slotIndex != RESULT_SLOT || action != ContainerInput.PICKUP || button !in 0..1) return
-        if (!TitleMenuService.canOpen(viewer, core, target)) return
         if (!submitting.compareAndSet(false, true)) return
-        val nickname = input
-        core.selectionService.setCustomNickname(target.uuid, nickname, target.changeReason) { result ->
+        submit(input) { success ->
             try {
-                sendNicknameResult(viewer, result, nickname)
-                if (result is SelectionResult.Success && viewer.containerMenu === this) {
-                    TitleMenuService.open(viewer, core, target, TitleMenuPage.NICKNAME)
+                if (success && viewer.containerMenu === this) {
+                    reopen()
                 }
             } finally {
                 submitting.set(false)
@@ -82,16 +79,34 @@ internal class NicknameInputMenu(
     }
 
     companion object {
-        fun open(viewer: ServerPlayer, core: CoreServices, target: TitleMenuTarget) {
-            viewer.openMenu(object : MenuProvider {
-                override fun getDisplayName(): Component =
-                    Component.literal(if (target.inspected) "Nickname: ${target.name}" else "Enter nickname")
+        fun open(
+            viewer: ServerPlayer,
+            title: String,
+            submit: (String, (Boolean) -> Unit) -> Unit,
+            reopen: () -> Unit,
+        ): Boolean {
+            return viewer.openMenu(object : MenuProvider {
+                override fun getDisplayName(): Component = Component.literal(title)
 
                 override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
-                    NicknameInputMenu(containerId, inventory, viewer, core, target)
-            })
+                    TextInputMenu(containerId, inventory, viewer, submit, reopen)
+            }).isPresent
         }
     }
+}
+
+internal fun openNicknameInput(viewer: ServerPlayer, core: CoreServices, target: TitleMenuTarget) {
+    val title = if (target.inspected) "Nickname: ${target.name}" else "Enter nickname"
+    TextInputMenu.open(viewer, title, { nickname, done ->
+        if (!TitleMenuService.canOpen(viewer, core, target)) {
+            done(false)
+        } else {
+            core.selectionService.setCustomNickname(target.uuid, nickname, target.changeReason) { result ->
+                sendNicknameResult(viewer, result, nickname)
+                done(result is SelectionResult.Success)
+            }
+        }
+    }) { TitleMenuService.open(viewer, core, target, TitleMenuPage.NICKNAME) }
 }
 
 internal fun sendNicknameResult(player: ServerPlayer, result: SelectionResult, nickname: String?) {

@@ -394,7 +394,7 @@ class TitleMenu private constructor(
 
     private fun openNicknameInput() {
         if (!nicknameAllowed(requireEnabled = true, requireCustom = true)) return
-        NicknameInputMenu.open(viewer, core, target)
+        openNicknameInput(viewer, core, target)
     }
 
     private fun selectNickname(text: String) {
