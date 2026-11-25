@@ -100,6 +100,8 @@ object NodeDefaults {
         node(Permissions.DIAGNOSE, DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node("fancycrests.admin.nickname_reset", DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
         node("fancycrests.admin.nickname_set", DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
+        node("fancycrests.admin.permissions", DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
+        node("fancycrests.admin.config", DefaultPolicyType.OP_LEVEL, ADMIN_OP_LEVEL)
     }
 
     fun policyFor(node: String): NodeDefaultPolicy? = policies[node]

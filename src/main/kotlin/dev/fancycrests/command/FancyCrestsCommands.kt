@@ -149,49 +149,8 @@ object FancyCrestsCommands {
                 ),
         )
 
-        root.then(
-            Commands.literal("grant")
-                .then(
-                    Commands.argument("player", StringArgumentType.word())
-                        .suggests { ctx, builder ->
-                            CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
-                            builder.buildFuture()
-                        }
-                        .then(
-                            Commands.argument("titleId", StringArgumentType.greedyString())
-                                .suggests { _, builder ->
-                                    CommandSupport.suggestValues(
-                                        core.catalogService.all().map { it.id.value },
-                                        builder,
-                                    )
-                                    builder.buildFuture()
-                                }
-                                .executes { ctx -> runGrantRevoke(ctx, core, grant = true) },
-                        ),
-                ),
-        )
-
-        root.then(
-            Commands.literal("revoke")
-                .then(
-                    Commands.argument("player", StringArgumentType.word())
-                        .suggests { ctx, builder ->
-                            CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
-                            builder.buildFuture()
-                        }
-                        .then(
-                            Commands.argument("titleId", StringArgumentType.greedyString())
-                                .suggests { _, builder ->
-                                    CommandSupport.suggestValues(
-                                        core.catalogService.all().map { it.id.value },
-                                        builder,
-                                    )
-                                    builder.buildFuture()
-                                }
-                                .executes { ctx -> runGrantRevoke(ctx, core, grant = false) },
-                        ),
-                ),
-        )
+        root.then(AdminCommands.titleGrant(core, grant = true))
+        root.then(AdminCommands.titleGrant(core, grant = false))
 
         root.then(
             Commands.literal("inspect")
@@ -217,8 +176,8 @@ object FancyCrestsCommands {
                 ),
         )
 
-        root.then(Commands.literal("reload").executes { ctx -> runReload(ctx, core) })
-        root.then(Commands.literal("validate").executes { ctx -> runValidate(ctx, core) })
+        root.then(Commands.literal("reload").executes { ctx -> reloadConfig(ctx.source, core) })
+        root.then(Commands.literal("validate").executes { ctx -> validateConfig(ctx.source, core) })
         root.then(Commands.literal("diagnose").executes { ctx -> runDiagnose(ctx, core) })
 
         return root
@@ -358,15 +317,6 @@ object FancyCrestsCommands {
         return Command.SINGLE_SUCCESS
     }
 
-    private fun runGrantRevoke(ctx: CommandContext<CommandSourceStack>, core: CoreServices, grant: Boolean): Int {
-        val source = ctx.source
-        val node = if (grant) Permissions.GRANT else Permissions.REVOKE
-        if (!CommandSupport.requirePermission(source, core, node)) return 0
-        val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
-        val titleId = TitleId(StringArgumentType.getString(ctx, "titleId"))
-        return changeTitleGrant(source, core, target, titleId, grant)
-    }
-
     internal fun changeTitleGrant(
         source: CommandSourceStack,
         core: CoreServices,
@@ -456,8 +406,7 @@ object FancyCrestsCommands {
         return Command.SINGLE_SUCCESS
     }
 
-    private fun runReload(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
-        val source = ctx.source
+    internal fun reloadConfig(source: CommandSourceStack, core: CoreServices, onComplete: () -> Unit = {}): Int {
         if (!CommandSupport.requirePermission(source, core, Permissions.RELOAD)) return 0
         core.reloadAsync { result ->
             when (result) {
@@ -472,12 +421,12 @@ object FancyCrestsCommands {
                             result.errors.joinToString("; ") { it.toString() },
                     )
             }
+            onComplete()
         }
         return Command.SINGLE_SUCCESS
     }
 
-    private fun runValidate(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
-        val source = ctx.source
+    internal fun validateConfig(source: CommandSourceStack, core: CoreServices, onComplete: () -> Unit = {}): Int {
         if (!CommandSupport.requirePermission(source, core, Permissions.VALIDATE)) return 0
         core.configService.validateFileAsync { errors ->
             if (errors.isEmpty()) {
@@ -488,6 +437,7 @@ object FancyCrestsCommands {
                     source.fail("  - $error")
                 }
             }
+            onComplete()
         }
         return Command.SINGLE_SUCCESS
     }

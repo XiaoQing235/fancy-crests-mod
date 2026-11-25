@@ -1,6 +1,7 @@
 package dev.fancycrests.core.config
 
 import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
 import dev.fancycrests.api.RenderDistance
@@ -397,7 +398,7 @@ class ConfigService(
     fun reloadAsync(callback: (ConfigLoadResult) -> Unit) {
         ioExecutor.execute {
             val read = try {
-                readParseAndValidate(configFile)
+                readParseAndValidate(configFile).also { if (it is ConfigLoadResult.Success) persistLastGood() }
             } catch (t: Throwable) {
                 logger.error("Config reload failed unexpectedly", t)
                 ConfigLoadResult.Failure(
@@ -410,7 +411,6 @@ class ConfigService(
                     if (read is ConfigLoadResult.Success) {
                         applyNewConfig(read.config)
                         currentState = LoadState.OK
-                        persistLastGood()
                         final = read
                     }
                 } catch (t: Throwable) {
@@ -425,6 +425,52 @@ class ConfigService(
                 }
             }
         }
+    }
+
+    /** Serialize in-game edits with reloads, and publish only after the validated YAML is durable. */
+    internal fun editAsync(
+        edit: (JsonObject) -> Pair<List<String>, JsonElement?>?,
+        callback: (ConfigLoadResult) -> Unit,
+    ) {
+        ioExecutor.execute {
+            val result = try {
+                editFile(edit)
+            } catch (e: Exception) {
+                logger.warn("Could not apply administrator configuration edit", e)
+                ConfigLoadResult.Failure(listOf(ConfigError("$", "could not save configuration")))
+            }
+            mainExecutor.execute {
+                if (result is ConfigLoadResult.Success) {
+                    applyNewConfig(result.config)
+                    currentState = LoadState.OK
+                }
+                callback(result)
+            }
+        }
+    }
+
+    private fun editFile(edit: (JsonObject) -> Pair<List<String>, JsonElement?>?): ConfigLoadResult {
+        val original = Files.readString(configFile, StandardCharsets.UTF_8)
+        val root = ConfigYaml.parse(original)
+        val before = validateParsed(root)
+        if (before is ConfigLoadResult.Failure) return before
+        val (path, value) = edit(root.asJsonObject) ?: return before
+        val updated = ConfigYaml.replace(original, path, value)
+        val result = validateParsed(ConfigYaml.parse(updated))
+        if (result is ConfigLoadResult.Failure) return result
+
+        val temp = Files.createTempFile(configFile.toAbsolutePath().parent, ".fancycrests-edit-", ".tmp")
+        try {
+            Files.writeString(temp, updated, StandardCharsets.UTF_8)
+            if (Files.readString(configFile, StandardCharsets.UTF_8) != original) {
+                return ConfigLoadResult.Failure(listOf(ConfigError("$", "configuration changed on disk; retry the edit")))
+            }
+            Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+        persistLastGood()
+        return result
     }
 
     /** Validates the file on disk without replacing the active config. */
@@ -459,6 +505,10 @@ class ConfigService(
                 listOf(ConfigError(file.toString(), "cannot read or parse YAML: ${e.message}")),
             )
         }
+        return validateParsed(root)
+    }
+
+    private fun validateParsed(root: JsonElement): ConfigLoadResult {
         if (!root.isJsonObject) {
             return ConfigLoadResult.Failure(listOf(ConfigError("$", "root must be a mapping")))
         }

@@ -1,12 +1,16 @@
 package dev.fancycrests.gui
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException
+import dev.fancycrests.api.PermissionVerdict
 import dev.fancycrests.api.Permissions
+import dev.fancycrests.command.AdminCommands
 import dev.fancycrests.command.CommandSupport
 import dev.fancycrests.command.FancyCrestsCommands
 import dev.fancycrests.command.TargetResolution
 import dev.fancycrests.command.fail
 import dev.fancycrests.core.CoreServices
+import dev.fancycrests.core.config.AdminSetting
+import dev.fancycrests.core.config.adminPermissionPattern
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
@@ -33,26 +37,30 @@ internal class AdminMenu(private val viewer: ServerPlayer, private val core: Cor
         if (target == null) openPlayers() else openPlayer(target)
 
     private fun openPlayers(): Boolean = openScreen("Fancy Crests Admin") {
-        listOf(entry(Items.COMPASS, "Find player", "Enter an online name or UUID") {
-            var target: TargetResolution.Resolved? = null
-            TextInputMenu.open(viewer, "Find player", { input, done ->
-                if (!canOpen()) {
-                    done(false)
-                } else {
-                    try {
-                        target = CommandSupport.resolveTargetOrThrow(core, input.trim())
-                        done(true)
-                    } catch (error: CommandSyntaxException) {
-                        source.fail(error.rawMessage.string)
+        buildList {
+            if (hasConfigAccess()) add(entry(Items.REDSTONE, "Server configuration") { openConfig() })
+            add(entry(Items.COMPASS, "Find player", "Enter an online name or UUID") {
+                var target: TargetResolution.Resolved? = null
+                TextInputMenu.open(viewer, "Find player", { input, done ->
+                    if (!canOpen()) {
                         done(false)
+                    } else {
+                        try {
+                            target = AdminCommands.resolvePlayer(source, core, input.trim())
+                            done(true)
+                        } catch (error: CommandSyntaxException) {
+                            source.fail(error.rawMessage.string)
+                            done(false)
+                        }
                     }
-                }
-            }) { open(target) }
-        }) + source.server.playerList.players.sortedBy { it.gameProfile.name().lowercase() }.map { player ->
-            val profile = player.gameProfile
-            entry(Items.PLAYER_HEAD, profile.name()) {
-                openPlayer(TargetResolution.Resolved(profile.id(), profile.name()))
-            }.also { it.stack.set(DataComponents.PROFILE, ResolvableProfile.createResolved(profile)) }
+                }) { open(target) }
+            })
+            for (player in source.server.playerList.players.sortedBy { it.gameProfile.name().lowercase() }) {
+                val profile = player.gameProfile
+                add(entry(Items.PLAYER_HEAD, profile.name()) {
+                    openPlayer(TargetResolution.Resolved(profile.id(), profile.name()))
+                }.also { it.stack.set(DataComponents.PROFILE, ResolvableProfile.createResolved(profile)) })
+            }
         }
     }
 
@@ -66,6 +74,11 @@ internal class AdminMenu(private val viewer: ServerPlayer, private val core: Cor
                 if (has(CommandSupport.ADMIN_NICKNAME_SET) || has(CommandSupport.ADMIN_NICKNAME_RESET)) {
                     add(entry(Items.NAME_TAG, "Nickname", core.selectionService.stateOf(target.uuid).nickname ?: "Profile name") {
                         openNicknames(target)
+                    })
+                }
+                if (has(CommandSupport.ADMIN_PERMISSIONS)) {
+                    add(entry(Items.WRITABLE_BOOK, "Permission rules", "Manage local allow and deny rules") {
+                        openPermissions(target)
                     })
                 }
                 add(entry(Items.ENDER_EYE, "Player menu", "Manage equipped titles and own nametag visibility") {
@@ -135,6 +148,100 @@ internal class AdminMenu(private val viewer: ServerPlayer, private val core: Cor
         }
 
     private fun has(node: String): Boolean = CommandSupport.hasPermission(source, core, node)
+
+    private fun openPermissions(target: TargetResolution.Resolved): Boolean {
+        if (!CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_PERMISSIONS)) return false
+        return openScreen("Permissions • ${target.displayName}", back = { openPlayer(target) }) {
+            if (!has(CommandSupport.ADMIN_PERMISSIONS)) return@openScreen emptyList()
+            val grants = core.configService.current.permissions.nodes[target.uuid]
+            val allowed = grants?.allow.orEmpty()
+            val denied = grants?.deny.orEmpty()
+            buildList {
+                add(entry(Items.NAME_TAG, "Enter a node", "Use commands for rules longer than 50 characters") {
+                    if (!CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_PERMISSIONS)) return@entry
+                    var node = ""
+                    TextInputMenu.open(viewer, "Permission node", { input, done ->
+                        node = input.trim()
+                        val permitted = canOpen() && CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_PERMISSIONS)
+                        val valid = permitted && adminPermissionPattern.matches(node)
+                        if (permitted && !valid) source.fail("Enter a permission node or trailing .* rule.")
+                        done(valid)
+                    }) { openPermissionRule(target, node) }
+                })
+                for (node in (allowed + denied + CommandSupport.allNodes).distinct().sorted()) {
+                    val status = when (node) {
+                        in denied -> "Local rule: deny"
+                        in allowed -> "Local rule: allow"
+                        else -> "No explicit local rule"
+                    }
+                    add(entry(Items.PAPER, node, status) { openPermissionRule(target, node) })
+                }
+            }
+        }
+    }
+
+    private fun openPermissionRule(target: TargetResolution.Resolved, node: String): Boolean {
+        if (!CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_PERMISSIONS)) return false
+        return openScreen("Permission • ${target.displayName}", back = { openPermissions(target) }) {
+            if (!has(CommandSupport.ADMIN_PERMISSIONS)) return@openScreen emptyList()
+            val grants = core.configService.current.permissions.nodes[target.uuid]
+            val local = when {
+                node in grants?.deny.orEmpty() -> "deny"
+                node in grants?.allow.orEmpty() -> "allow"
+                else -> "none"
+            }
+            val status = "Local rule: $local"
+            val current = if (node.endsWith(".*")) status
+            else "$status · Effective: ${core.permissionManager.check(target.uuid, node).name.lowercase()}"
+            listOf(
+                entry(Items.EMERALD, "Allow $node", current) { menu -> changeRule(menu, target, node, PermissionVerdict.ALLOW) },
+                entry(Items.REDSTONE, "Deny $node", current) { menu -> changeRule(menu, target, node, PermissionVerdict.DENY) },
+                entry(Items.BARRIER, "Clear $node", current) { menu -> changeRule(menu, target, node, PermissionVerdict.UNDEFINED) },
+            )
+        }
+    }
+
+    private fun changeRule(screen: Screen, target: TargetResolution.Resolved, node: String, verdict: PermissionVerdict) {
+        screen.perform { done -> AdminCommands.changePermission(source, core, target, node, verdict) { done() } }
+    }
+
+    private fun hasConfigAccess(): Boolean =
+        has(CommandSupport.ADMIN_CONFIG) || has(Permissions.RELOAD) || has(Permissions.VALIDATE)
+
+    private fun openConfig(): Boolean = openScreen("Server configuration", back = { openPlayers() }) {
+        buildList {
+            if (has(Permissions.VALIDATE)) {
+                add(entry(Items.BOOK, "Validate configuration", "Show validation results in chat") { menu ->
+                    menu.perform { done -> FancyCrestsCommands.validateConfig(source, core, done) }
+                })
+            }
+            if (has(Permissions.RELOAD)) {
+                add(entry(Items.CLOCK, "Reload configuration") { menu ->
+                    menu.perform { done -> FancyCrestsCommands.reloadConfig(source, core, done) }
+                })
+            }
+            if (has(CommandSupport.ADMIN_CONFIG)) {
+                for (setting in AdminSetting.entries) {
+                    val value = setting.value(core.configService.current)
+                    val item = if (value == true) Items.EMERALD else if (value == false) Items.REDSTONE else Items.COMPARATOR
+                    val instruction = if (value is Boolean) "Click to set to ${!value}" else "Click to enter a new value"
+                    add(entry(item, setting.path, "Current: $value", instruction) { menu ->
+                        if (value is Boolean) {
+                            menu.perform { done ->
+                                AdminCommands.changeSetting(source, core, setting, (!value).toString()) { done() }
+                            }
+                        } else if (CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_CONFIG)) {
+                            TextInputMenu.open(viewer, setting.path, { input, done ->
+                                if (!canOpen() || AdminCommands.changeSetting(source, core, setting, input.trim(), done) == 0) {
+                                    done(false)
+                                }
+                            }) { openConfig() }
+                        }
+                    })
+                }
+            }
+        }
+    }
 
     private fun canOpen(): Boolean {
         if (!core.isStarted) {

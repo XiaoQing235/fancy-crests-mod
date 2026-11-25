@@ -80,6 +80,22 @@
 | `diagnose`                  | 查看通道、权限后端、目录和存储状态 |
 | `nickname reset <player>`   | 重置指定玩家的昵称                 |
 
+在游戏内使用 `/fancycrests admin menu [玩家]` 打开管理员菜单。可从列表选在线玩家，也可输入离线玩家的 UUID。菜单可发放或回收本地前缀和后缀、分配预设或自定义昵称、修改内置权限规则。还可进入目标的个人菜单编辑已装备称号和头顶显示。服务器配置入口在玩家选择页。
+
+| 管理命令 | 操作 |
+| --- | --- |
+| `admin grant <玩家> <称号ID>` | 按 ID 发放前缀或后缀 |
+| `admin revoke <玩家> <称号ID>` | 回收本地发放的称号 |
+| `admin nickname set <玩家> <文本>` | 设置通过配置校验的昵称 |
+| `admin nickname reset <玩家>` | 恢复玩家的真实名称 |
+| `admin permission list <玩家>` | 查看玩家的内置显式规则 |
+| `admin permission allow\|deny\|clear <玩家> <节点>` | 允许、拒绝或清除指定规则，支持 `.*` 后缀 |
+| `admin config list` | 查看可编辑设置及当前值 |
+| `admin config set <设置> <值>` | 保存并应用设置 |
+| `admin config validate` / `admin config reload` | 校验或重载 YAML 配置 |
+
+可编辑项包括四个通道开关、`nickname.allowSet`、`equipment.maxPrefixes`、`equipment.maxSuffixes` 和 `nametag.previewLines`。权限修改写入内置权限后端，最终判定仍遵循所有已启用权限后端的规则。
+
 指定目标时可以使用 UUID，也可以使用精确匹配的在线玩家名称。需要注意，查找玩家时不会匹配昵称。
 
 管理员可以在目标菜单中代为调整称号、昵称和目标玩家的本人头顶可见性。称号资格与昵称权限按目标玩家校验。目标离线时使用 UUID。
@@ -101,6 +117,9 @@
 | `fancycrests.admin.validate`           | 管理员                     |
 | `fancycrests.admin.diagnose`           | 管理员                     |
 | `fancycrests.admin.nickname_reset`     | 管理员                     |
+| `fancycrests.admin.nickname_set`       | 管理员                     |
+| `fancycrests.admin.permissions`        | 管理员，可委派管理节点     |
+| `fancycrests.admin.config`             | 管理员                     |
 
 在 Fancy Crests 中，管理员默认还拥有称号定义和命名条件中所使用的自定义权限节点。不过这些权限仅在模组内部生效，不会写入 LuckPerms，也不会授予其他模组。玩家的管理员身份由原版管理员列表决定，包括较低等级的管理员以及符合条件的单人游戏存档房主。
 

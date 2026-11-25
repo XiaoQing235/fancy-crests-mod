@@ -7,6 +7,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 import java.io.StringReader
+import java.io.StringWriter
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.util.Collections
@@ -14,23 +15,68 @@ import java.util.IdentityHashMap
 import org.yaml.snakeyaml.DumperOptions
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
 import org.yaml.snakeyaml.nodes.MappingNode
 import org.yaml.snakeyaml.nodes.Node
+import org.yaml.snakeyaml.nodes.NodeTuple
 import org.yaml.snakeyaml.nodes.ScalarNode
 import org.yaml.snakeyaml.nodes.SequenceNode
 import org.yaml.snakeyaml.nodes.Tag
+import org.yaml.snakeyaml.representer.Representer
 
 /** YAML input mapped to the existing strict, path-aware configuration validator. */
 internal object ConfigYaml {
     fun parse(input: String): JsonElement {
-        val options = LoaderOptions().apply {
-            maxAliasesForCollections = 50
-            codePointLimit = Int.MAX_VALUE
-            nestingDepthLimit = 100
-        }
-        val root = Yaml(options).compose(StringReader(input)) ?: return JsonNull.INSTANCE
+        val root = Yaml(loaderOptions()).compose(StringReader(input)) ?: return JsonNull.INSTANCE
         val ancestors = Collections.newSetFromMap(IdentityHashMap<Node, Boolean>())
         return toJson(root, ancestors, 0)
+    }
+
+    private fun loaderOptions() = LoaderOptions().apply {
+        maxAliasesForCollections = 50
+        codePointLimit = Int.MAX_VALUE
+        nestingDepthLimit = 100
+    }
+
+    /** Replace a mapping entry while retaining the rest of the YAML node tree and its comments. */
+    fun replace(input: String, path: List<String>, value: JsonElement?): String {
+        val loader = loaderOptions().apply { isProcessComments = true }
+        val dumper = DumperOptions().apply {
+            isProcessComments = true
+            defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
+        }
+        val yaml = Yaml(SafeConstructor(loader), Representer(dumper), dumper, loader)
+        val root = yaml.compose(StringReader(input)) as MappingNode
+
+        // Copy ancestors so an alias to an edited mapping retains its original value.
+        fun replaceAt(node: MappingNode, depth: Int): MappingNode {
+            val key = path[depth]
+            val entries = node.value.toMutableList()
+            val index = entries.indexOfFirst { (it.keyNode as? ScalarNode)?.value == key }
+            val existing = entries.getOrNull(index)
+            val replacement = if (depth < path.lastIndex) {
+                val parent = existing?.valueNode as? MappingNode
+                    ?: MappingNode(Tag.MAP, emptyList(), DumperOptions.FlowStyle.BLOCK)
+                replaceAt(parent, depth + 1)
+            } else value?.let { yaml.represent(toValues(it)) }
+
+            if (replacement != null) {
+                if (depth == path.lastIndex) existing?.valueNode?.let { copyComments(it, replacement) }
+                val entry = NodeTuple(existing?.keyNode ?: yaml.represent(key), replacement)
+                if (index >= 0) entries[index] = entry else entries.add(entry)
+            } else if (index >= 0) {
+                entries.removeAt(index)
+            }
+            return MappingNode(node.tag, entries, node.flowStyle).also { copyComments(node, it) }
+        }
+
+        return StringWriter().also { yaml.serialize(replaceAt(root, 0), it) }.toString()
+    }
+
+    private fun copyComments(from: Node, to: Node) {
+        to.blockComments = from.blockComments
+        to.inLineComments = from.inLineComments
+        to.endComments = from.endComments
     }
 
     private fun toJson(node: Node, ancestors: MutableSet<Node>, depth: Int): JsonElement {

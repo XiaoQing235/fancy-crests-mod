@@ -42,6 +42,8 @@ object CommandSupport {
      */
     const val ADMIN_NICKNAME_RESET = "fancycrests.admin.nickname_reset"
     const val ADMIN_NICKNAME_SET = "fancycrests.admin.nickname_set"
+    const val ADMIN_PERMISSIONS = "fancycrests.admin.permissions"
+    const val ADMIN_CONFIG = "fancycrests.admin.config"
 
     private val UNKNOWN_PLAYER = DynamicCommandExceptionType { name ->
         Component.literal("No player matches '$name'. Only exact online player names and UUIDs are accepted; nicknames are never used as targets.")
@@ -134,6 +136,8 @@ object CommandSupport {
         Permissions.DIAGNOSE,
         ADMIN_NICKNAME_RESET,
         ADMIN_NICKNAME_SET,
+        ADMIN_PERMISSIONS,
+        ADMIN_CONFIG,
     )
 }
 

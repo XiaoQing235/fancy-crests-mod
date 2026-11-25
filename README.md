@@ -80,6 +80,22 @@ Click the buttons at the top right of the menu to switch between the prefix, suf
 | `diagnose` | Show channel, permission backend, catalog and storage status |
 | `nickname reset <player>` | Reset the specified player's nickname |
 
+Use `/fancycrests admin menu [player]` in game to open the administrator menu. Pick an online player or enter a UUID for an offline player. The menu manages local prefix and suffix grants, nickname presets and custom nicknames, and local permission rules. The player's own menu is also available for equipped titles and nametag visibility. Server configuration is available from the player picker.
+
+| Administrator command | Action |
+| --- | --- |
+| `admin grant <player> <titleId>` | Grant a prefix or suffix by ID |
+| `admin revoke <player> <titleId>` | Remove a local title grant |
+| `admin nickname set <player> <text>` | Assign a nickname that passes the configured validation |
+| `admin nickname reset <player>` | Restore the profile name |
+| `admin permission list <player>` | List the player's explicit local rules |
+| `admin permission allow\|deny\|clear <player> <node>` | Set or clear an exact local rule. Rules can end in `.*` |
+| `admin config list` | List editable settings and their active values |
+| `admin config set <setting> <value>` | Save and apply a setting |
+| `admin config validate` / `admin config reload` | Validate or reload the YAML file |
+
+Editable settings include the four channel switches, `nickname.allowSet`, `equipment.maxPrefixes`, `equipment.maxSuffixes`, and `nametag.previewLines`. Permission edits apply to the built-in backend. The effective verdict still respects other permission backends.
+
 Targets can be specified by UUID or exact online player name. Nicknames are not used for player lookups.
 
 In the target's menu, administrators can change equipped titles, nicknames and the player's own nametag visibility. Title eligibility and nickname checks use the target player's permissions. For an offline target, use their UUID.
@@ -101,6 +117,9 @@ In the target's menu, administrators can change equipped titles, nicknames and t
 | `fancycrests.admin.validate` | Operators |
 | `fancycrests.admin.diagnose` | Operators |
 | `fancycrests.admin.nickname_reset` | Operators |
+| `fancycrests.admin.nickname_set` | Operators |
+| `fancycrests.admin.permissions` | Operators, including delegation of administrator nodes |
+| `fancycrests.admin.config` | Operators |
 
 By default, operators also have the custom permission nodes used by title definitions and named conditions within Fancy Crests. These permissions only apply within the mod; they are not written to LuckPerms or granted to other mods. A player's operator status is determined by the vanilla operator list, including lower-level operators and eligible singleplayer world owners.
 
