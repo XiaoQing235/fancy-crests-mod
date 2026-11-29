@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonParser
 import dev.fancycrests.api.PlayerTitleState
 import dev.fancycrests.api.TitleId
+import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
@@ -56,11 +57,8 @@ class StorageSchemaException(message: String) : Exception(message)
  * - player_state saves use optimistic concurrency: the UPDATE only applies
  *   when `revision` still equals the expected value; 0 affected rows is
  *   reported as [StateSaveResult.RevisionConflict] and nothing is written.
- * - Schema version lives in `PRAGMA user_version`. An unsupported version
- *   refuses to load (data is never rewritten). At the supported version a
- *   table missing entirely (old-bug damage) is recreated empty — a missing
- *   table holds no data — while tables that do exist must match the
- *   expected layout.
+ * - New databases are initialized atomically. Existing databases must use
+ *   the current schema version and contain all required tables.
  * - Read path: one full load at start into immutable in-memory state; after
  *   that only the write queue touches the connection.
  */
@@ -69,7 +67,7 @@ class SqliteStorage(
     private val mainExecutor: Executor,
 ) {
     companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         private const val MEMORY_URL = "jdbc:sqlite::memory:"
         private const val UNAVAILABLE_PREFIX = "persistence is unavailable: "
         private const val UNAVAILABLE_FALLBACK = "storage was not started"
@@ -110,14 +108,15 @@ class SqliteStorage(
      */
     fun start(): LoadedData {
         val url = databasePath?.let { "jdbc:sqlite:$it" } ?: MEMORY_URL
-        databasePath?.let { path -> path.toAbsolutePath().parent?.let { java.nio.file.Files.createDirectories(it) } }
         return try {
+            val fresh = databasePath == null || !Files.exists(databasePath) || Files.size(databasePath) == 0L
+            databasePath?.toAbsolutePath()?.parent?.let { Files.createDirectories(it) }
             connection = DriverManager.getConnection(url)
+            verifyOrCreateSchema(fresh)
             connection.createStatement().use { statement ->
                 statement.execute("PRAGMA journal_mode=WAL")
                 statement.execute("PRAGMA foreign_keys=ON")
             }
-            verifyOrCreateSchema()
             val data = loadAll()
             usable = true
             unavailableReason = null
@@ -163,31 +162,16 @@ class SqliteStorage(
         val showOwnNametag: Map<UUID, Boolean> = emptyMap(),
     )
 
-    /**
-     * Verifies (or creates) the schema for the database's version.
-     *
-     * - version 0 (pre-versioning): every table that already exists must
-     *   match the expected layout — CREATE TABLE IF NOT EXISTS would
-     *   silently accept an incompatible layout and then stamp it as this
-     *   schema version, so a mismatch refuses to load without touching any
-     *   data. Missing tables are created, then the version is stamped.
-     * - version == [SCHEMA_VERSION]: tables that exist keep the same layout
-     *   check (a mismatch still refuses to load). Tables that are missing
-     *   are recreated: an older build's recovery bug could stamp version 1
-     *   on a database whose tables were never fully created, and a missing
-     *   table holds no data, so this is a safe automatic recovery of that
-     *   old damage (audit #3). The version stamp is not rewritten.
-     * - any other version: refused without modifying anything.
-     */
-    private fun verifyOrCreateSchema() {
+    private fun verifyOrCreateSchema(fresh: Boolean) {
         connection.createStatement().use { statement ->
             val version = queryUserVersion(statement)
-            if (version != 0 && version != SCHEMA_VERSION) {
-                val file = databasePath?.toString() ?: ":memory:"
+            if (fresh && version == 0) {
+                initializeSchema(statement)
+                return
+            }
+            if (version != SCHEMA_VERSION) {
                 throw StorageSchemaException(
-                    "unsupported database schema version $version in $file " +
-                        "(this build supports $SCHEMA_VERSION); refusing to load or modify the data. " +
-                        "Restore a matching database backup or remove the file to start fresh.",
+                    "unsupported database schema version $version in $databasePath (expected $SCHEMA_VERSION)",
                 )
             }
             val expectedTables = listOf(
@@ -195,24 +179,28 @@ class SqliteStorage(
                 "ownership" to EXPECTED_OWNERSHIP_COLUMNS,
                 "player_preferences" to EXPECTED_PREFERENCE_COLUMNS,
             )
-            // Verify every table that exists before creating anything, so a
-            // layout mismatch refuses without leaving new tables behind.
             for ((table, expected) in expectedTables) {
-                if (tableExists(statement, table)) {
-                    verifyTableLayout(statement, table, expected)
+                if (!tableExists(statement, table)) {
+                    throw StorageSchemaException("required table '$table' is missing in $databasePath")
                 }
+                verifyTableLayout(statement, table, expected)
             }
-            // Then create whatever is missing (a database may hold only one
-            // of the two tables — audit #5: skipping creation here left the
-            // missing table absent forever while the version was stamped, so
-            // loadAll failed with no self-heal; audit #3: databases the old
-            // bug had already stamped as version 1 need the same recovery).
+        }
+    }
+
+    private fun initializeSchema(statement: java.sql.Statement) {
+        connection.autoCommit = false
+        try {
             statement.executeUpdate(PLAYER_STATE_DDL)
             statement.executeUpdate(OWNERSHIP_DDL)
             statement.executeUpdate(PREFERENCES_DDL)
-            if (version == 0) {
-                statement.executeUpdate("PRAGMA user_version = $SCHEMA_VERSION")
-            }
+            statement.executeUpdate("PRAGMA user_version = $SCHEMA_VERSION")
+            connection.commit()
+        } catch (e: Exception) {
+            connection.rollback()
+            throw e
+        } finally {
+            connection.autoCommit = true
         }
     }
 
@@ -225,7 +213,7 @@ class SqliteStorage(
     private data class ExpectedColumn(val name: String, val type: String, val notNull: Boolean, val pkPosition: Int)
 
     private val PLAYER_STATE_DDL = """
-        CREATE TABLE IF NOT EXISTS player_state (
+        CREATE TABLE player_state (
             uuid TEXT PRIMARY KEY,
             prefixes TEXT NOT NULL,
             suffixes TEXT NOT NULL,
@@ -235,7 +223,7 @@ class SqliteStorage(
     """.trimIndent()
 
     private val OWNERSHIP_DDL = """
-        CREATE TABLE IF NOT EXISTS ownership (
+        CREATE TABLE ownership (
             uuid TEXT NOT NULL,
             titleId TEXT NOT NULL,
             source TEXT NOT NULL,
@@ -245,7 +233,7 @@ class SqliteStorage(
     """.trimIndent()
 
     private val PREFERENCES_DDL = """
-        CREATE TABLE IF NOT EXISTS player_preferences (
+        CREATE TABLE player_preferences (
             uuid TEXT PRIMARY KEY,
             showOwnNametag INTEGER NOT NULL
         )
