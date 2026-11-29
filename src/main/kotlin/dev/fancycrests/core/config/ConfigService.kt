@@ -343,7 +343,7 @@ class ConfigService(
         if (!Files.exists(configFile) && !Files.exists(lastGoodPath) && companions.none { Files.exists(it) }) {
             writeDefaults(DefaultConfig.create())
         }
-        val result = readParseAndValidate(configFile, remember = true)
+        val result = readParseAndValidate(remember = true)
         if (result is ConfigLoadResult.Success) {
             applyNewConfig(result.config)
             currentState = LoadState.OK
@@ -355,7 +355,7 @@ class ConfigService(
             configFile,
             errors.joinToString("; "),
         )
-        val fallback = readParseAndValidate(lastGoodPath)
+        val fallback = readParseAndValidate(recovery = true)
         if (fallback is ConfigLoadResult.Success) {
             logger.warn(
                 "Falling back to the last-known-good configuration {} ({} titles). " +
@@ -370,7 +370,7 @@ class ConfigService(
         logger.error(
             "No valid configuration available (config file and last-good copy both unusable). " +
                 "Entering PROTECTED mode: all title state changes are disabled until a valid " +
-                "configuration is loaded. Fix '{}' and restart (or /fancycrests reload). " +
+                "configuration is loaded. Fix '{}' and restart (or /fc admin config reload). " +
                 "Last-good problems: {}",
             configFile,
             if (fallback is ConfigLoadResult.Failure) {
@@ -394,7 +394,7 @@ class ConfigService(
     fun reloadAsync(callback: (ConfigLoadResult) -> Unit) {
         ioExecutor.execute {
             val read = try {
-                readParseAndValidate(configFile, remember = true)
+                readParseAndValidate(remember = true)
             } catch (t: Throwable) {
                 logger.error("Config reload failed unexpectedly", t)
                 ConfigLoadResult.Failure(
@@ -448,37 +448,36 @@ class ConfigService(
     }
 
     private fun editFile(edit: (JsonObject) -> Pair<List<String>, JsonElement?>?): ConfigLoadResult {
-        val originals = readSources(configFile)
+        val originals = readSources()
         val root = ConfigLayout.merge(originals)
-        val before = validateSources(root, originals)
+        val before = validateSources(root)
         if (before is ConfigLoadResult.Failure) return before
         val (path, value) = edit(root) ?: return before
-        val target = if (originals.size > 1 && path.first() == "permissions") permissionsFile else configFile
-        val editPath = if (originals.size > 1 && target == configFile) ConfigLayout.mainPath(path) else path
-        val updated = ConfigYaml.replace(originals.getValue(target), editPath, value)
+        val target = if (path.first() == "permissions") permissionsFile else configFile
+        val updated = ConfigYaml.replace(originals.getValue(target), path, value)
         val sources = originals + (target to updated)
         val merged = ConfigLayout.merge(sources)
-        val result = validateSources(merged, sources)
+        val result = validateSources(merged)
         if (result is ConfigLoadResult.Failure) return result
 
         val temp = Files.createTempFile(configFile.toAbsolutePath().parent, ".fancycrests-edit-", ".tmp")
         try {
             Files.writeString(temp, updated, StandardCharsets.UTF_8)
-            if (readSources(configFile) != originals) {
+            if (readSources() != originals) {
                 return ConfigLoadResult.Failure(listOf(ConfigError("$", "configuration changed on disk; retry the edit")))
             }
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } finally {
             Files.deleteIfExists(temp)
         }
-        persistLastGood(if (sources.size == 1) updated else ConfigYaml.dump(merged))
+        persistLastGood(ConfigLayout.snapshot(sources))
         return result
     }
 
     /** Validates the file on disk without replacing the active config. */
     fun validateFileAsync(callback: (List<ConfigError>) -> Unit) {
         ioExecutor.execute {
-            val errors = when (val result = readParseAndValidate(configFile)) {
+            val errors = when (val result = readParseAndValidate()) {
                 is ConfigLoadResult.Success -> emptyList()
                 is ConfigLoadResult.Failure -> result.errors
             }
@@ -498,36 +497,26 @@ class ConfigService(
     private val permissionsFile = configFile.resolveSibling("permissions.yaml")
     private val companions = listOf(titlesFile, permissionsFile)
 
-    private fun readSources(file: Path): Map<Path, String> {
-        fun read(path: Path): String = try {
-            Files.readString(path, StandardCharsets.UTF_8)
-        } catch (e: Exception) {
-            throw ConfigParseException(listOf(ConfigError(path.fileName.toString(), "cannot read file: ${e.message}")))
-        }
-        val main = read(file)
-        val sources = linkedMapOf(file to main)
-        if (file == configFile &&
-            (ConfigLayout.mapping(file, main).has("layout") || companions.any { Files.exists(it) })
-        ) {
-            companions.forEach { sources[it] = read(it) }
-        }
-        return sources
+    private fun readSources(): Map<Path, String> =
+        (listOf(configFile) + companions).associateWith(::readDocument)
+
+    private fun readDocument(path: Path): String = try {
+        Files.readString(path, StandardCharsets.UTF_8)
+    } catch (e: Exception) {
+        throw ConfigParseException(listOf(ConfigError(path.fileName.toString(), "cannot read file: ${e.message}")))
     }
 
-    private fun validateSources(root: JsonObject, sources: Map<Path, String>): ConfigLoadResult {
-        val result = validateParsed(root)
-        return if (result is ConfigLoadResult.Failure && sources.size > 1) {
-            ConfigLoadResult.Failure(result.errors.map { ConfigLayout.sourceError(it, root) })
-        } else result
+    private fun validateSources(root: JsonObject): ConfigLoadResult = when (val result = validateParsed(root)) {
+        is ConfigLoadResult.Success -> result
+        is ConfigLoadResult.Failure -> ConfigLoadResult.Failure(result.errors.map { ConfigLayout.sourceError(it, root) })
     }
 
-    private fun readParseAndValidate(file: Path, remember: Boolean = false): ConfigLoadResult = try {
-        val sources = readSources(file)
-        val root = ConfigLayout.merge(sources)
-        validateSources(root, sources).also {
-            if (remember && it is ConfigLoadResult.Success) {
-                persistLastGood(if (sources.size == 1) sources.getValue(file) else ConfigYaml.dump(root))
-            }
+    private fun readParseAndValidate(remember: Boolean = false, recovery: Boolean = false): ConfigLoadResult = try {
+        val sources = if (recovery) {
+            ConfigLayout.restore(listOf(configFile) + companions, lastGoodPath, readDocument(lastGoodPath))
+        } else readSources()
+        validateSources(ConfigLayout.merge(sources)).also {
+            if (remember && it is ConfigLoadResult.Success) persistLastGood(ConfigLayout.snapshot(sources))
         }
     } catch (e: ConfigParseException) {
         ConfigLoadResult.Failure(e.errors)

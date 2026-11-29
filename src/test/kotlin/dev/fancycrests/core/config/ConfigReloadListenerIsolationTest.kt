@@ -16,12 +16,14 @@ import kotlin.test.assertTrue
  */
 class ConfigReloadListenerIsolationTest {
 
-    private val configFile: Path = Files.createTempFile("fancycrests-reload-", ".json")
-    private val service = ConfigService(configFile, TestFixtures.directExecutor)
-
-    init {
-        // Smallest valid config: a name-only display-name template.
-        Files.writeString(configFile, """{"displayTemplate": [{"type": "name"}]}""")
+    @org.junit.jupiter.api.io.TempDir
+    lateinit var directory: Path
+    private val configFile: Path get() = directory.resolve("config.yaml")
+    private lateinit var service: ConfigService
+    @kotlin.test.BeforeTest
+    fun setUp() {
+        writeSplitConfig(configFile)
+        service = ConfigService(configFile, TestFixtures.directExecutor)
     }
 
     @AfterTest

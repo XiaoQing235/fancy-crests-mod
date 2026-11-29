@@ -22,13 +22,14 @@ class AdminConfigEditsTest {
     @Test
     fun `queued edits preserve settings rules and comments across restart`() {
         val file = temp.resolve("config.yaml")
-        Files.writeString(file, """
+        writeSplitConfig(file, """
             # Keep this header
-            channels:
+            layout: split
+            display:
               # Keep this channel comment
-              chat: false
-            displayTemplate:
-              - type: name
+              chat: {enabled: false}
+              nameTemplate:
+                - type: name
         """.trimIndent())
         val target = UUID.randomUUID()
         val service = ConfigService(file, Runnable::run)
@@ -47,7 +48,8 @@ class AdminConfigEditsTest {
             val saved = Files.readString(file)
             assertContains(saved, "# Keep this header")
             assertContains(saved, "# Keep this channel comment")
-            assertEquals(saved, Files.readString(service.lastGoodPath))
+            val snapshot = ConfigYaml.parse(Files.readString(service.lastGoodPath)).asJsonObject
+            assertEquals(saved, snapshot.get("config.yaml").asString)
 
             val deny = CompletableFuture<ConfigLoadResult>()
             service.setAdminPermission(target, "test.*", PermissionVerdict.DENY) { deny.complete(it) }

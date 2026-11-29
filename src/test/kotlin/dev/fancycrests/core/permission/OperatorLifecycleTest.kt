@@ -7,6 +7,7 @@ import dev.fancycrests.core.TestFixtures
 import dev.fancycrests.core.config.ConfigLoadResult
 import dev.fancycrests.core.event.TitleOperationType
 import dev.fancycrests.core.selection.SelectionResult
+import dev.fancycrests.core.config.writeSplitConfig
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -33,7 +34,7 @@ class OperatorLifecycleTest {
 
     private fun start() {
         Files.createDirectories(directory.resolve("FancyCrests"))
-        Files.writeString(directory.resolve("FancyCrests/config.yaml"), config("example.title.vip"))
+        writeConfig("example.title.vip")
         core = CoreServices(directory, "test")
         core.start(adapter)
     }
@@ -43,15 +44,16 @@ class OperatorLifecycleTest {
         if (this::core.isInitialized) core.stop()
     }
 
-    private fun config(titlePermission: String) = """
-        channels: {headRender: false, chat: false, tabList: false}
-        displayTemplate: [{type: name}]
-        titles: [{id: vip, slot: prefix, displayName: VIP, text: VIP, permission: "$titlePermission"}]
+    private fun writeConfig(titlePermission: String) = writeSplitConfig(directory.resolve("FancyCrests/config.yaml"), """
+        layout: split
+        display:
+          nametag: {enabled: false}
+          nameTemplate: [{type: name}]
         conditions:
           staff: {conditions: ["permission:example.rule.staff"], true: STAFF, false: ""}
         nametag:
           lines: [{content: "%condition:staff%"}]
-    """.trimIndent()
+    """.trimIndent(), """titles: {vip: {slot: prefix, text: VIP, permission: "$titlePermission"}}""")
 
     private fun <T> await(start: ((T) -> Unit) -> Unit): T {
         val result = CompletableFuture<T>()
@@ -66,7 +68,7 @@ class OperatorLifecycleTest {
         assertEquals(PermissionVerdict.ALLOW, core.permissionManager.check(uuid, "example.rule.staff"))
         assertEquals(PermissionVerdict.UNDEFINED, core.permissionManager.check(uuid, "example.unrelated"))
 
-        Files.writeString(directory.resolve("FancyCrests/config.yaml"), config("example.title.new"))
+        writeConfig("example.title.new")
         val result = await<ConfigLoadResult> { core.reloadAsync(it) }
         assertTrue(result is ConfigLoadResult.Success)
         assertEquals(PermissionVerdict.UNDEFINED, core.permissionManager.check(uuid, "example.title.vip"))

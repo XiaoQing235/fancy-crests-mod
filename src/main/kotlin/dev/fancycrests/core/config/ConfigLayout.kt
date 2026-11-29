@@ -6,7 +6,7 @@ import com.google.gson.JsonPrimitive
 import dev.fancycrests.core.config.ConfigService.ConfigParseException
 import java.nio.file.Path
 
-/** Translates the split layout into the same document used by legacy validation and recovery. */
+/** Validates the file layout and assembles the document consumed by the configuration parser. */
 internal object ConfigLayout {
     private val channels = linkedMapOf(
         "nametag" to "headRender",
@@ -47,7 +47,6 @@ internal object ConfigLayout {
     fun merge(sources: Map<Path, String>): JsonObject {
         val files = sources.keys.toList()
         val main = mapping(files[0], sources.getValue(files[0]))
-        if (files.size == 1) return main
         val mainName = files[0].fileName.toString()
         if (main.remove("layout") != JsonPrimitive("split")) fail("$mainName:layout", "must be split")
         for (key in listOf("channels", "displayTemplate", "titles", "permissions")) {
@@ -102,9 +101,21 @@ internal object ConfigLayout {
         for ((name, value) in legacy.entrySet()) add(name, value)
     }
 
-    fun mainPath(path: List<String>): List<String> =
-        if (path.first() == "channels") listOf("display", channels.entries.first { it.value == path[1] }.key, "enabled")
-        else path
+    fun snapshot(sources: Map<Path, String>): String = ConfigYaml.dump(JsonObject().apply {
+        for ((file, yaml) in sources) addProperty(file.fileName.toString(), yaml)
+    })
+
+    fun restore(files: List<Path>, snapshot: Path, yaml: String): Map<Path, String> {
+        val root = mapping(snapshot, yaml)
+        val name = snapshot.fileName.toString()
+        requireFields(root, files.map { it.fileName.toString() }.toSet(), name)
+        return files.associateWith { file ->
+            val key = file.fileName.toString()
+            val value = root.get(key) as? JsonPrimitive ?: fail("$name:$key", "missing snapshot document")
+            if (!value.isString) fail("$name:$key", "snapshot document must be YAML text")
+            value.asString
+        }
+    }
 
     fun sourceError(error: ConfigError, root: JsonObject): ConfigError {
         val title = Regex("""titles\[(\d+)](?:\.(.*))?""").matchEntire(error.path)

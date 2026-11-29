@@ -16,21 +16,7 @@ class TitleSlotValidationTest {
     fun `a title without a slot fails the whole configuration`() {
         val dir = Files.createTempDirectory("fancycrests-slot-")
         val file = dir.resolve("config.yaml")
-        Files.writeString(
-            file,
-            """
-            {
-              "displayTemplate": [
-                { "type": "prefixes" },
-                { "type": "name", "separator": "" },
-                { "type": "suffixes" }
-              ],
-              "titles": [
-                { "id": "vip", "displayName": "VIP", "text": "[VIP]" }
-              ]
-            }
-            """.trimIndent(),
-        )
+        writeSplitConfig(file, titles = """titles: {vip: {text: VIP}}""")
         val service = ConfigService(file, TestFixtures.directExecutor)
         val result = service.loadOrCreate()
         service.stop()
@@ -38,8 +24,8 @@ class TitleSlotValidationTest {
         assertTrue(result is ConfigLoadResult.Failure, "expected Failure, got " + result)
         val errors = (result as ConfigLoadResult.Failure).errors
         assertTrue(
-            errors.any { it.path == "titles[0].slot" && it.message.contains("required") },
-            "expected a titles[0].slot error, got " + errors,
+            errors.any { it.path == "titles.yaml:titles.vip.slot" && it.message.contains("required") },
+            "expected a titles.yaml:titles.vip.slot error, got " + errors,
         )
     }
 
@@ -47,21 +33,7 @@ class TitleSlotValidationTest {
     fun `a valid slot keeps the title`() {
         val dir = Files.createTempDirectory("fancycrests-slot-ok-")
         val file = dir.resolve("config.yaml")
-        Files.writeString(
-            file,
-            """
-            {
-              "displayTemplate": [
-                { "type": "prefixes" },
-                { "type": "name", "separator": "" },
-                { "type": "suffixes" }
-              ],
-              "titles": [
-                { "id": "vip", "slot": "prefix", "displayName": "VIP", "text": "[VIP]" }
-              ]
-            }
-            """.trimIndent(),
-        )
+        writeSplitConfig(file, titles = """titles: {vip: {slot: prefix, text: VIP}}""")
         val service = ConfigService(file, TestFixtures.directExecutor)
         val result = service.loadOrCreate()
         service.stop()

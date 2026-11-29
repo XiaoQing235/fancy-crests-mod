@@ -69,6 +69,24 @@ class ConfigLayoutTest {
         }
     }
 
+    @Test
+    fun `single-file configuration and old recovery copy are rejected`() {
+        val main = directory.resolve("config.yaml")
+        val oldConfig = "channels: {chat: true}"
+        writeSplitConfig(main, oldConfig)
+        val service = ConfigService(main, Runnable::run)
+        try {
+            Files.writeString(service.lastGoodPath, oldConfig)
+            val failure = assertIs<ConfigLoadResult.Failure>(service.loadOrCreate())
+            assertEquals("config.yaml:layout", failure.errors.single().path)
+            assertEquals(LoadState.PROTECTED, service.loadState)
+            assertEquals(oldConfig, Files.readString(main))
+            assertEquals(oldConfig, Files.readString(service.lastGoodPath))
+        } finally {
+            service.stop()
+        }
+    }
+
     private fun awaitResult(start: ((ConfigLoadResult) -> Unit) -> Unit): ConfigLoadResult {
         val result = CompletableFuture<ConfigLoadResult>()
         start { result.complete(it) }

@@ -105,35 +105,22 @@ class StartupProtectionTest {
         }
     }
 
-    private fun validConfig(titles: Boolean = true): String =
-        if (titles) {
-            """
-            {
-              "channels": {"headRender": false},
-              "displayTemplate": [
-                {"type": "prefixes"},
-                {"type": "name", "separator": ""},
-                {"type": "suffixes"}
-              ],
-              "titles": [
-                {"id": "vip", "slot": "prefix", "displayName": "VIP", "text": "[VIP]"},
-                {"id": "pro", "slot": "suffix", "displayName": "Pro", "text": "[Pro]"}
-              ]
-            }
-            """.trimIndent()
-        } else {
-            """
-            {
-              "channels": {"headRender": false},
-              "displayTemplate": [
-                {"type": "prefixes"},
-                {"type": "name", "separator": ""},
-                {"type": "suffixes"}
-              ],
-              "titles": []
-            }
-            """.trimIndent()
-        }
+    private fun writeValidConfig(file: Path, titles: Boolean = true) {
+        val catalog = if (titles) """
+            titles:
+              vip: {slot: prefix, text: "[VIP]"}
+              pro: {slot: suffix, text: "[Pro]"}
+        """.trimIndent() else "titles: {}"
+        writeSplitConfig(file, """
+            layout: split
+            display:
+              nametag: {enabled: false}
+              nameTemplate:
+                - type: prefixes
+                - {type: name, separator: ""}
+                - type: suffixes
+        """.trimIndent(), catalog)
+    }
 
     private fun <T> await(start: ((T) -> Unit) -> Unit): T {
         val future = CompletableFuture<T>()
@@ -155,7 +142,7 @@ class StartupProtectionTest {
     fun `corrupt config falls back to last-good and keeps equipment`() {
         val dir = newDir()
         val run1 = ServerRun(dir)
-        Files.writeString(run1.configFile, validConfig())
+        writeValidConfig(run1.configFile)
         val load1 = run1.boot()
         assertTrue(load1 is ConfigLoadResult.Success, "first boot must succeed, got $load1")
         assertEquals(LoadState.OK, run1.configService.loadState)
@@ -187,7 +174,7 @@ class StartupProtectionTest {
     fun `no last-good enters protection and never unequips persisted equipment`() {
         val dir = newDir()
         val run1 = ServerRun(dir)
-        Files.writeString(run1.configFile, validConfig())
+        writeValidConfig(run1.configFile)
         run1.boot()
         equip(run1, "vip")
         equip(run1, "pro")
@@ -220,7 +207,7 @@ class StartupProtectionTest {
         run2.shutdown()
 
         // Fix the configuration and "restart": the persisted equipment is intact.
-        Files.writeString(run2.configFile, validConfig())
+        writeValidConfig(run2.configFile)
         val run3 = ServerRun(dir)
         val load3 = run3.boot()
         assertTrue(load3 is ConfigLoadResult.Success && load3.state == LoadState.OK, "got $load3")
@@ -244,7 +231,7 @@ class StartupProtectionTest {
     fun `a corrupted last-good copy also leads to protection`() {
         val dir = newDir()
         val run1 = ServerRun(dir)
-        Files.writeString(run1.configFile, validConfig())
+        writeValidConfig(run1.configFile)
         run1.boot()
         equip(run1, "vip")
         run1.shutdown()
@@ -271,12 +258,12 @@ class StartupProtectionTest {
     fun `an empty but valid titles list still unequips on revalidation`() {
         val dir = newDir()
         val run1 = ServerRun(dir)
-        Files.writeString(run1.configFile, validConfig())
+        writeValidConfig(run1.configFile)
         run1.boot()
         equip(run1, "vip")
         run1.shutdown()
 
-        Files.writeString(run1.configFile, validConfig(titles = false))
+        writeValidConfig(run1.configFile, titles = false)
         val run2 = ServerRun(dir)
         val load2 = run2.boot()
         assertTrue(load2 is ConfigLoadResult.Success, "got $load2")
@@ -335,7 +322,7 @@ class StartupProtectionTest {
     fun `a failed last-good write leaves the previous copy intact`() {
         val dir = newDir()
         val run1 = ServerRun(dir)
-        Files.writeString(run1.configFile, validConfig())
+        writeValidConfig(run1.configFile)
         val load1 = run1.boot()
         assertTrue(load1 is ConfigLoadResult.Success, "got $load1")
         assertTrue(Files.isRegularFile(run1.lastGoodFile))
@@ -348,7 +335,7 @@ class StartupProtectionTest {
         Files.createDirectories(tmp)
         Files.writeString(tmp.resolve("blocker"), "x")
 
-        Files.writeString(run1.configFile, validConfig()) // still fully valid content
+        writeValidConfig(run1.configFile) // still fully valid content
         val run2 = ServerRun(dir)
         val load2 = run2.boot()
         assertTrue(load2 is ConfigLoadResult.Success, "a failed last-good write must not fail the load: $load2")
