@@ -75,4 +75,3 @@ class ConfigLayoutTest {
         return result.get(5, TimeUnit.SECONDS)
     }
 }
-

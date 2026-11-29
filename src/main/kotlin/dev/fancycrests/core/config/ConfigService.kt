@@ -341,11 +341,7 @@ class ConfigService(
      */
     fun loadOrCreate(): ConfigLoadResult {
         if (!Files.exists(configFile) && !Files.exists(lastGoodPath) && companions.none { Files.exists(it) }) {
-            val defaults = DefaultConfig.create()
-            writeDefaults(defaults)
-            applyNewConfig(defaults)
-            currentState = LoadState.OK
-            return ConfigLoadResult.Success(defaults)
+            writeDefaults(DefaultConfig.create())
         }
         val result = readParseAndValidate(configFile, remember = true)
         if (result is ConfigLoadResult.Success) {
@@ -587,7 +583,7 @@ class ConfigService(
                 Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING)
             }
         } catch (e: Exception) {
-            // Best effort: the server still runs with in-memory defaults.
+            logger.error("Could not write the default configuration in {}", configFile.toAbsolutePath().parent, e)
         }
     }
 

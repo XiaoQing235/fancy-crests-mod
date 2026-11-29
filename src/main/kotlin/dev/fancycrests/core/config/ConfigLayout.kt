@@ -147,4 +147,3 @@ internal object ConfigLayout {
     private fun fail(path: String, message: String): Nothing =
         throw ConfigParseException(listOf(ConfigError(path, message)))
 }
-
