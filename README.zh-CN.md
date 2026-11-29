@@ -24,7 +24,7 @@
 - **专为原版客户端渲染**：可见的头顶行使用虚拟 `text_display` 实体，客户端虚拟队伍负责隐藏原版名称，不会更改服务端真实记分板队伍。
 - **原生 GUI 菜单**：玩家可以直接在原版容器菜单中浏览、预览并装备称号，上手直观。
 - **数据持久化**：底层使用带乐观版本控制的 SQLite 存储数据，服务器重启后玩家的选择依然完整保留。
-- **配置热重载**：执行 `/fancycrests reload` 即可原子替换当前配置，并自动重新校验在线玩家的状态。
+- **配置热重载**：执行 `/fc admin config reload` 即可原子替换当前配置，并自动重新校验在线玩家的状态。
 - **内置权限后端**：无需额外安装权限插件即可开箱即用；如果服务器装有 LuckPerms，也可以直接选用其权限后端。
 
 ## 环境要求
@@ -46,59 +46,42 @@
 1. 在服务端安装 Fabric Loader、Fabric API 和 Fabric Language Kotlin。
 2. 将 `FancyCrests-<version>.jar` 放入 `mods/` 目录。
 3. 首次启动服务器，等待生成默认配置文件 `config/FancyCrests/config.yaml`。
-4. 按需编辑称号、模板和规则，然后执行 `/fancycrests reload` 使其生效。
+4. 按需编辑称号、模板和规则，然后执行 `/fc admin config reload` 使其生效。
 
 ## 命令
 
-输入 `/fc` 打开玩家菜单，输入 `/fc help` 查看可用指令。原有 `/fancycrests`、`/names` 和 `/customnames` 仍接受原写法。新写法包括 `/fc prefix equip <ID>`、`/fc suffix clear`、`/fc nickname set <文本>` 和 `/fc admin player <玩家> menu`。
+四个命令根的语法和行为完全相同，可互换使用。`/fc`、`/fancycrests`、`/names`、`/customnames`。以下示例使用 `/fc`。
 
 ### 玩家命令
 
-| 命令                            | 说明                                        |
-| ------------------------------- | ------------------------------------------- |
-| `menu`                          | 打开前缀、后缀和昵称菜单                    |
-| `equip <prefix\|suffix> <id>`   | 装备自己有资格使用的称号                    |
-| `unequip <prefix\|suffix> <id>` | 卸下一个称号                                |
-| `unequip <prefix\|suffix> all`  | 卸下对应槽位的所有称号                      |
-| `nickname <text>`               | 设置昵称（需要 `fancycrests.nickname.set`） |
-| `nickname reset`                | 清除昵称并恢复显示档案名称                  |
-| `nametag <on\|off>`             | 显示或隐藏允许本人查看的头顶文字            |
+| 命令 | 操作 |
+| --- | --- |
+| `/fc` 或 `/fc menu` | 打开自己的称号菜单 |
+| `/fc help` | 查看可用命令 |
+| `/fc <prefix\|suffix> equip <ID>` | 装备一个有资格使用的称号 |
+| `/fc <prefix\|suffix> unequip <ID>` | 卸下已装备的称号 |
+| `/fc <prefix\|suffix> clear` | 清空对应槽位 |
+| `/fc nickname set <文本>` / `/fc nickname reset` | 设置或恢复昵称 |
+| `/fc nametag <show\|hide>` | 切换本人头顶文字显示 |
 
 通过菜单顶栏切换前缀、后缀和昵称。称号列表只显示有资格使用的条目，已装备项置顶。在称号列表里，点击已装备的称号可以将其卸下，点击可用称号则会直接装备。进入昵称菜单后，玩家可以从管理员配置好的预设昵称中进行选择，或是重置昵称；如果想手动输入自定义昵称，则需要拥有 `fancycrests.nickname.set` 权限。需要注意，原版铁砧输入最多只支持 50 个字符（格式代码同样计入长度），如果配置允许更长的昵称，请改用昵称命令来输入。
 
 ### 管理员命令
 
-| 命令                        | 说明                               |
-| --------------------------- | ---------------------------------- |
-| `grant <player> <titleId>`  | 添加本地称号所有权记录             |
-| `revoke <player> <titleId>` | 撤销本地称号所有权记录             |
-| `inspect <player>`          | 显示玩家状态、所有权和已装备称号   |
-| `menu <player>`             | 在游戏内打开指定玩家的菜单并代为配置 |
-| `preview <player>`          | 解析显示名称及各头顶行，但不修改状态 |
-| `reload`                    | 原子重载配置                       |
-| `validate`                  | 校验磁盘上的配置文件，但不应用配置 |
-| `diagnose`                  | 查看通道、权限后端、目录和存储状态 |
-| `nickname reset <player>`   | 重置指定玩家的昵称                 |
-
-在游戏内使用 `/fancycrests admin menu [玩家]` 打开管理员菜单。可从列表选在线玩家，也可输入离线玩家的 UUID。菜单可发放或回收本地前缀和后缀、分配预设或自定义昵称、修改内置权限规则。还可进入目标的个人菜单编辑已装备称号和头顶显示。服务器配置入口在玩家选择页。
-
-| 管理命令 | 操作 |
+| 命令 | 操作 |
 | --- | --- |
-| `admin grant <玩家> <称号ID>` | 按 ID 发放前缀或后缀 |
-| `admin revoke <玩家> <称号ID>` | 回收本地发放的称号 |
-| `admin nickname set <玩家> <文本>` | 设置通过配置校验的昵称 |
-| `admin nickname reset <玩家>` | 恢复玩家的真实名称 |
-| `admin permission list <玩家>` | 查看玩家的内置显式规则 |
-| `admin permission allow\|deny\|clear <玩家> <节点>` | 允许、拒绝或清除指定规则，支持 `.*` 后缀 |
-| `admin config list` | 查看可编辑设置及当前值 |
-| `admin config set <设置> <值>` | 保存并应用设置 |
-| `admin config validate` / `admin config reload` | 校验或重载 YAML 配置 |
+| `/fc admin menu` | 打开管理员首页 |
+| `/fc admin player <玩家> menu` | 打开指定玩家的管理菜单 |
+| `/fc admin player <玩家> <inspect\|preview>` | 查看玩家状态或显示效果 |
+| `/fc admin player <玩家> <grant\|revoke> <ID>` | 发放或回收本地称号 |
+| `/fc admin nickname set <玩家> <文本>` / `/fc admin nickname reset <玩家>` | 管理指定玩家的昵称 |
+| `/fc admin permission list <玩家>` | 查看本地权限规则 |
+| `/fc admin permission <allow\|deny\|clear> <玩家> <节点>` | 编辑本地权限规则 |
+| `/fc admin config list` / `/fc admin config set <设置> <值>` | 查看或编辑服务器设置 |
+| `/fc admin config <validate\|reload>` | 校验或应用三份 YAML |
+| `/fc admin diagnose` | 查看通道、权限、目录和存储状态 |
 
-可编辑项包括四个通道开关、`nickname.allowSet`、`equipment.maxPrefixes`、`equipment.maxSuffixes` 和 `nametag.previewLines`。权限修改写入内置权限后端，最终判定仍遵循所有已启用权限后端的规则。
-
-指定目标时可以使用 UUID，也可以使用精确匹配的在线玩家名称。需要注意，查找玩家时不会匹配昵称。
-
-管理员可以在目标菜单中代为调整称号、昵称和目标玩家的本人头顶可见性。称号资格与昵称权限按目标玩家校验。目标离线时使用 UUID。
+目标使用在线玩家的准确名称或 UUID。管理员菜单可选在线玩家，也可按 UUID 查找。打开菜单需要在游戏内执行命令。
 
 ## 权限
 
@@ -129,48 +112,35 @@
 
 ## 三文件配置
 
-新安装会在 `config/FancyCrests/` 生成以下文件。
+全新安装会在 `config/FancyCrests/` 生成 `config.yaml`、`titles.yaml`、`permissions.yaml`。主文件需要 `layout: split` 和 `display.nameTemplate`。用 `display.<通道>.enabled` 设置通道开关。通道名为 `nametag`、`chat`、`tabList` 和 `placeholders`。前三个通道可通过 `display.<通道>.template` 覆盖全局格式。
 
-| 文件 | 内容 |
-| --- | --- |
-| `config.yaml` | 显示通道、模板、头顶行、装备上限与昵称规则 |
-| `titles.yaml` | 以稳定 ID 为键的称号目录 |
-| `permissions.yaml` | 按玩家 UUID 组织的本地 `permissions.nodes` 规则 |
+数据库要求 SQLite schema 2。旧数据库、旧单文件配置和旧恢复副本会被拒绝。新库的装备、昵称、称号发放记录和显示偏好从空状态开始。
 
-已有的单文件配置可以继续使用。要切换布局，在 `config.yaml` 顶层加入 `layout: split`，把 `permissions` 整段移到 `permissions.yaml`。把 `titles` 移到 `titles.yaml`，使用原来的 `id` 作为条目键。原 `displayName`、`iconItem`、`sortOrder` 分别移到可选的 `menu.name`、`menu.icon`、`menu.order`。沿用原 ID 即可保留玩家的装备和发放记录。
+**titles.yaml**
 
 ```yaml
 titles:
   veteran:
     slot: prefix
-    text: "&6[老兵]"
+    text: "&6[Veteran]"
     menu:
-      name: 老兵
+      name: Veteran
       icon: minecraft:gold_ingot
       order: 10
 ```
 
-在主文件中，把 `displayTemplate` 移到 `display.nameTemplate`，通道开关改为 `display.<通道>.enabled`，对应的模板覆盖改为 `display.<通道>.template`。通道名是 `nametag`（原 `headRender`）、`chat`、`tabList` 和 `placeholders`（原 `placeholdersExport`）。空目录写成 `titles: {}`，空权限写成 `permissions: {nodes: {}}`。用 `/fc admin config validate` 校验，成功后用 `/fc admin config reload` 一次应用三份文件。
+**permissions.yaml**
 
-## 配置参考
+```yaml
+permissions:
+  nodes: {}
+```
 
-加载 `config/FancyCrests/config.yaml` 时会严格校验并报告问题的具体配置路径，未知或拼写错误的字段均视为错误。重载失败时保留当前配置；启动加载失败时使用最近一次有效副本 `config.yaml.last-good`；两者均不可用时进入保护模式，避免更改玩家已保存的称号。修复配置后重启或执行 `/fancycrests reload`。
-
-| 配置区段            | 用途                                                         |
-| ------------------- | ------------------------------------------------------------ |
-| `channels`          | 独立开关：`headRender`、`chat`、`tabList`、`placeholdersExport`；可选的 `headRenderTemplate` / `chatTemplate` / `tabListTemplate` 可为各通道覆盖全局显示名称模板（未设置表示继承全局模板；`[]` 表示该通道的名称为空） |
-| `equipment`         | 每位玩家的 `maxPrefixes` / `maxSuffixes` 上限（0–10；`0` 会禁用对应槽位） |
-| `nickname`          | `maxLength` / `minLength`（1–64）、`pattern`、`reservedNames`、`allowSet` |
-| `permissions.nodes` | 内置后端：按 UUID 设置 `allow` / `deny` 列表（支持以 `.*` 结尾的通配符） |
-| `displayTemplate` | 按顺序排列的片段，类型为 `prefixes` / `name` / `suffixes`；每段可设 `separator` 和可选的 `separatorStyle` |
-| `conditions`        | 可在文本模板中通过 `%condition:name%` 引用的命名条件 |
-| `nametag.lines`     | 从上到下排列的头顶文字，最多 2147483647 行；每行单独配置 |
-| `render`            | `distanceBlocks`（8–128）、底部行的 `offset` 和非负的 `lineSpacing` |
-| `titles`            | `id`、`slot`（`prefix`/`suffix`）、`displayName`、`text`（`&` 颜色代码）、`permission`、`category`、`iconItem`、`sortOrder`（0–10000） |
+用 `/fc admin config validate` 校验全部文件，用 `/fc admin config reload` 一次应用。校验失败时保留当前生效配置。启动时如果三份文件无法通过校验，会尝试读取 `config.yaml.last-good` 中的有效三文件快照。
 
 你可以在 `nickname` 区段中添加 `presets` 列表，按菜单中希望展示的顺序列出可选昵称，例如：`presets: ["&aExplorer", "&bBuilder"]`。拥有 `fancycrests.menu` 权限的玩家即使没有自定义昵称权限，也能在菜单里直接选择预设或重置昵称。不过预设依然需要通过昵称长度、格式、保留名称和玩家重名检查；如果将 `allowSet` 设为 `false`，则会同时禁用预设选择和自定义输入，但依然允许玩家重置昵称。
 
-称号在菜单中默认使用命名牌图标。如果想更换图标，只需把 `iconItem` 设为已注册的物品 ID（例如 `minecraft:diamond`）。已装备的称号在菜单中会带有附魔光效，未装备的则没有，方便玩家一眼区分。
+称号在菜单中默认使用命名牌图标。如果想更换图标，只需把 `menu.icon` 设为已注册的物品 ID（例如 `minecraft:diamond`）。已装备的称号在菜单中会带有附魔光效，未装备的则没有，方便玩家一眼区分。
 
 所有数值字段都会进行严格校验：`3.0` 会作为整数 `3` 正常接受，而 `3.9`、`1e5` 以及超出字段允许范围的值都会直接报错，并指出精确路径。昵称的首尾不能包含空白字符。
 
@@ -192,7 +162,7 @@ nametag:
       selfVisible: false
 ```
 
-头顶行中的 `%fancycrests:display%` 是按显示名称模板拼好的完整内容。`seeThrough` 和 `selfVisible` 默认为 `false`，`refreshTicks` 默认为 20。玩家自己的显示开关默认开启，并会跨重启保存；可使用菜单中的末影之眼或 `/fancycrests nametag on|off` 切换。只有个人开关和该行 `selfVisible` 同时开启，本人才能看见该行。不配置 `nametag` 时使用默认显示名称行；`lines: []` 则不显示头顶行。`render.offset` 设置底部行相对于玩家的位置，`render.lineSpacing` 设置相邻行间距。
+头顶行中的 `%fancycrests:display%` 是按显示名称模板拼好的完整内容。`seeThrough` 和 `selfVisible` 默认为 `false`，`refreshTicks` 默认为 20。玩家自己的显示开关默认开启，并会跨重启保存；可使用菜单中的末影之眼或 `/fc nametag show|hide` 切换。只有个人开关和该行 `selfVisible` 同时开启，本人才能看见该行。不配置 `nametag` 时使用默认显示名称行；`lines: []` 则不显示头顶行。`render.offset` 设置底部行相对于玩家的位置，`render.lineSpacing` 设置相邻行间距。
 
 将鼠标悬停在菜单顶行正中的玩家头颅上，可按顺序预览已配置的头顶行。`nametag.previewLines` 默认为 10，取值范围为 0–256，设为 0 时隐藏预览。顶行最左侧的末影之眼控制本人可见性。
 

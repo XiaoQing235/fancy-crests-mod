@@ -24,7 +24,7 @@ This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a r
 - **Rendered for vanilla clients**: Visible nametag lines use virtual `text_display` entities. A client-side virtual team hides the vanilla name without changing real server scoreboard teams.
 - **Native GUI menu**: Players can browse, preview and equip titles directly in a vanilla container menu.
 - **Data persistence**: Uses SQLite with optimistic revision control. Player choices are retained across server restarts.
-- **Configuration hot reload**: Run `/fancycrests reload` to atomically replace the active configuration and revalidate online players.
+- **Configuration hot reload**: Run `/fc admin config reload` to atomically replace the active configuration and revalidate online players.
 - **Built-in permission backend**: Works out of the box without an additional permissions plugin. If LuckPerms is installed, its permission backend can also be used.
 
 ## Requirements
@@ -46,59 +46,42 @@ Nothing needs to be installed on the client.
 1. Install Fabric Loader, Fabric API and Fabric Language Kotlin on the server.
 2. Put `FancyCrests-<version>.jar` into the `mods/` directory.
 3. Start the server once and wait for the default configuration file `config/FancyCrests/config.yaml` to be generated.
-4. Edit titles, templates and rules as needed, then run `/fancycrests reload` to apply them.
+4. Edit titles, templates and rules as needed, then run `/fc admin config reload` to apply them.
 
 ## Commands
 
-Use `/fc` to open the player menu or `/fc help` for commands available to you. `/fancycrests`, `/names` and `/customnames` keep their existing syntax. The short form adds `/fc prefix equip <id>`, `/fc suffix clear`, `/fc nickname set <text>`, and `/fc admin player <player> menu`.
+The four command roots are interchangeable aliases. Examples use `/fc`, and the same syntax works with `/fancycrests`, `/names`, and `/customnames`.
 
 ### Player Commands
 
-| Command | Description |
+| Command | Action |
 | --- | --- |
-| `menu` | Open the prefix, suffix and nickname menus |
-| `equip <prefix\|suffix> <id>` | Equip a title you are eligible to use |
-| `unequip <prefix\|suffix> <id>` | Unequip a title |
-| `unequip <prefix\|suffix> all` | Unequip all titles in the selected slot |
-| `nickname <text>` | Set a nickname (requires `fancycrests.nickname.set`) |
-| `nickname reset` | Clear the nickname and show the profile name again |
-| `nametag <on\|off>` | Show or hide your own permitted nametag lines |
+| `/fc` or `/fc menu` | Open your title menu |
+| `/fc help` | Show commands available to you |
+| `/fc <prefix\|suffix> equip <id>` | Equip an available title |
+| `/fc <prefix\|suffix> unequip <id>` | Remove an equipped title |
+| `/fc <prefix\|suffix> clear` | Clear the selected slot |
+| `/fc nickname set <text>` / `/fc nickname reset` | Set or reset your nickname |
+| `/fc nametag <show\|hide>` | Toggle your own overhead visibility |
 
 Use the top row to switch between prefixes, suffixes and nicknames. The title list shows titles you are eligible to use and places equipped titles first. In the title list, click an equipped title to unequip it, or an available title to equip it. In the nickname menu, players can choose an administrator-configured preset or reset their nickname. Manually entering a custom nickname requires the `fancycrests.nickname.set` permission. Note that the vanilla anvil input supports at most 50 characters, including formatting codes. If the configuration allows longer nicknames, use the nickname command instead.
 
 ### Administrator Commands
 
-| Command | Description |
+| Command | Action |
 | --- | --- |
-| `grant <player> <titleId>` | Add a local title ownership record |
-| `revoke <player> <titleId>` | Revoke a local title ownership record |
-| `inspect <player>` | Show the player's state, ownership and equipped titles |
-| `menu <player>` | Open the specified player's menu and edit their selections in game |
-| `preview <player>` | Resolve the display name and configured nametag lines without changing state |
-| `reload` | Atomically reload the configuration |
-| `validate` | Validate the configuration file on disk without applying it |
-| `diagnose` | Show channel, permission backend, catalog and storage status |
-| `nickname reset <player>` | Reset the specified player's nickname |
+| `/fc admin menu` | Open the administrator home |
+| `/fc admin player <player> menu` | Open the player management screen |
+| `/fc admin player <player> <inspect\|preview>` | Check player state or the rendered display |
+| `/fc admin player <player> <grant\|revoke> <id>` | Manage a local title grant |
+| `/fc admin nickname set <player> <text>` / `/fc admin nickname reset <player>` | Manage a player's nickname |
+| `/fc admin permission list <player>` | View local permission rules |
+| `/fc admin permission <allow\|deny\|clear> <player> <node>` | Change a local permission rule |
+| `/fc admin config list` / `/fc admin config set <setting> <value>` | View or edit settings |
+| `/fc admin config <validate\|reload>` | Check or apply all three YAML files |
+| `/fc admin diagnose` | Check channel, permissions, catalog and storage state |
 
-Use `/fancycrests admin menu [player]` in game to open the administrator menu. Pick an online player or enter a UUID for an offline player. The menu manages local prefix and suffix grants, nickname presets and custom nicknames, and local permission rules. The player's own menu is also available for equipped titles and nametag visibility. Server configuration is available from the player picker.
-
-| Administrator command | Action |
-| --- | --- |
-| `admin grant <player> <titleId>` | Grant a prefix or suffix by ID |
-| `admin revoke <player> <titleId>` | Remove a local title grant |
-| `admin nickname set <player> <text>` | Assign a nickname that passes the configured validation |
-| `admin nickname reset <player>` | Restore the profile name |
-| `admin permission list <player>` | List the player's explicit local rules |
-| `admin permission allow\|deny\|clear <player> <node>` | Set or clear an exact local rule. Rules can end in `.*` |
-| `admin config list` | List editable settings and their active values |
-| `admin config set <setting> <value>` | Save and apply a setting |
-| `admin config validate` / `admin config reload` | Validate or reload the YAML file |
-
-Editable settings include the four channel switches, `nickname.allowSet`, `equipment.maxPrefixes`, `equipment.maxSuffixes`, and `nametag.previewLines`. Permission edits apply to the built-in backend. The effective verdict still respects other permission backends.
-
-Targets can be specified by UUID or exact online player name. Nicknames are not used for player lookups.
-
-In the target's menu, administrators can change equipped titles, nicknames and the player's own nametag visibility. Title eligibility and nickname checks use the target player's permissions. For an offline target, use their UUID.
+Targets are exact online player names or UUIDs. The administrator menu can select an online player or look up a UUID. Menus can be opened in game.
 
 ## Permissions
 
@@ -129,15 +112,11 @@ The nickname bypass node skips reserved-name checks and checks for conflicts wit
 
 ## Split configuration
 
-New installations generate three files in `config/FancyCrests/`:
+Fresh installations generate `config.yaml`, `titles.yaml`, and `permissions.yaml` in `config/FancyCrests/`. The main file requires `layout: split` and `display.nameTemplate`. Set `display.<channel>.enabled` and optionally `display.<channel>.template` for `nametag`, `chat`, and `tabList`. The `placeholders` channel has an `enabled` switch. Omitting a channel template inherits the shared format.
 
-| File | Contents |
-| --- | --- |
-| `config.yaml` | Display channels, templates, nametag lines, equipment limits and nickname rules |
-| `titles.yaml` | Title definitions keyed by stable title ID |
-| `permissions.yaml` | Local `permissions.nodes` rules keyed by player UUID |
+SQLite schema 2 is required. Older databases, single-file configurations and older recovery copies are rejected. A new database starts with empty player equipment, nicknames, grants, and display preferences.
 
-Existing single-file configurations continue to load. To switch, add `layout: split` to `config.yaml` and move the `permissions` section to `permissions.yaml`. Move the `titles` list to `titles.yaml`, using each old `id` as a key. Move `displayName`, `iconItem` and `sortOrder` to the optional `menu.name`, `menu.icon` and `menu.order` fields. Keep the IDs to preserve existing equipment and grants.
+**titles.yaml**
 
 ```yaml
 titles:
@@ -150,27 +129,18 @@ titles:
       order: 10
 ```
 
-In the main file, move `displayTemplate` to `display.nameTemplate`. Move channel switches to `display.<channel>.enabled` and template overrides to `display.<channel>.template`. The channel names are `nametag` (formerly `headRender`), `chat`, `tabList` and `placeholders` (formerly `placeholdersExport`). Use `titles: {}` or `permissions: {nodes: {}}` for an empty companion file. Run `/fc admin config validate` and then `/fc admin config reload` to apply all three files together.
+**permissions.yaml**
 
-## Configuration reference
+```yaml
+permissions:
+  nodes: {}
+```
 
-`config/FancyCrests/config.yaml` is strictly validated when loaded, and problems are reported with their exact configuration paths. Unknown or misspelled fields are errors. If a reload fails, the previous configuration remains active. If startup loading fails, the most recent valid copy (`config.yaml.last-good`) is used; if neither file is usable, protection mode prevents saved title choices from being changed. Fix the file and restart or use `/fancycrests reload`.
-
-| Configuration section | Purpose |
-| --- | --- |
-| `channels` | Independent switches: `headRender`, `chat`, `tabList`, `placeholdersExport`; optional `headRenderTemplate` / `chatTemplate` / `tabListTemplate` override the global display-name template for each channel (unset means inherit the global template; `[]` clears that channel's display name) |
-| `equipment` | Per-player `maxPrefixes` / `maxSuffixes` limits (0–10; `0` disables the slot) |
-| `nickname` | `maxLength` / `minLength` (1–64), `pattern`, `reservedNames`, `allowSet` |
-| `permissions.nodes` | Built-in backend: per-UUID `allow` / `deny` lists (supports wildcards ending in `.*`) |
-| `displayTemplate` | Ordered segments of type `prefixes` / `name` / `suffixes`; each can set `separator` and optional `separatorStyle` |
-| `conditions` | Named conditions referenced as `%condition:name%` in text templates |
-| `nametag.lines` | Up to 2147483647 independently configured head lines, ordered top to bottom |
-| `render` | `distanceBlocks` (8–128), bottom-line `offset`, and non-negative `lineSpacing` |
-| `titles` | `id`, `slot` (`prefix`/`suffix`), `displayName`, `text` (`&` color codes), `permission`, `category`, `iconItem`, `sortOrder` (0–10000) |
+Use `/fc admin config validate` to check all three files and `/fc admin config reload` to apply them. If validation fails, the active configuration stays in effect. On startup, a valid three-file snapshot in `config.yaml.last-good` can be loaded if the active files fail validation.
 
 You can add a `presets` list to the `nickname` section to list selectable nicknames in the order they should appear in the menu, for example: `presets: ["&aExplorer", "&bBuilder"]`. Players with `fancycrests.menu` can choose a preset or reset their nickname from the menu even without the custom nickname permission. Presets still undergo nickname length, pattern, reserved-name and player-name checks. Setting `allowSet` to `false` disables both preset selection and custom input, but still allows players to reset their nickname.
 
-Titles use a name tag icon in the menu by default. To change it, set `iconItem` to a registered item ID, such as `minecraft:diamond`. Equipped titles have an enchantment glint in the menu, while unequipped ones do not, making them easy to distinguish.
+Titles use a name tag icon in the menu by default. To change it, set `menu.icon` to a registered item ID, such as `minecraft:diamond`. Equipped titles have an enchantment glint in the menu, while unequipped ones do not, making them easy to distinguish.
 
 Numeric fields are checked strictly: `3.0` is accepted as the integer `3`, while `3.9`, `1e5` and values outside the allowed range produce an error with the exact path. Nicknames also cannot begin or end with whitespace.
 
@@ -192,7 +162,7 @@ nametag:
       selfVisible: false
 ```
 
-`%fancycrests:display%` in a nametag line is the assembled display-name template. `seeThrough` and `selfVisible` default to `false`; `refreshTicks` defaults to 20. Each player's own-visibility preference defaults to on and is saved across restarts. Use the eye in the menu or `/fancycrests nametag on|off` to change it. A player sees their own line only when both their preference and that line's `selfVisible` are enabled. Omitting `nametag` uses the default display-name line; `lines: []` shows no nametag lines. `render.offset` positions the bottom line relative to the player and `render.lineSpacing` sets the distance between adjacent lines.
+`%fancycrests:display%` in a nametag line is the assembled display-name template. `seeThrough` and `selfVisible` default to `false`; `refreshTicks` defaults to 20. Each player's own-visibility preference defaults to on and is saved across restarts. Use the eye in the menu or `/fc nametag show|hide` to change it. A player sees their own line only when both their preference and that line's `selfVisible` are enabled. Omitting `nametag` uses the default display-name line; `lines: []` shows no nametag lines. `render.offset` positions the bottom line relative to the player and `render.lineSpacing` sets the distance between adjacent lines.
 
 Hover over the player head at the center of the menu's top row to preview the configured lines in order. `nametag.previewLines` defaults to 10 and accepts 0–256. A value of 0 hides the preview. The eye at the far left toggles own nametag visibility.
 
