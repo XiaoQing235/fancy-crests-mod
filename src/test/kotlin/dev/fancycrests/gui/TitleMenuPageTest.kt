@@ -27,6 +27,20 @@ class TitleMenuPageTest {
     }
 
     @Test
+    fun `player page hides locked titles and puts equipped titles in display order`() {
+        val definitions = listOf(
+            title("first", TitleSlot.PREFIX, "A", 0),
+            title("equipped_a", TitleSlot.PREFIX, "A", 1),
+            title("locked", TitleSlot.PREFIX, "A", 2),
+            title("equipped_b", TitleSlot.PREFIX, "B", 0),
+            title("last", TitleSlot.PREFIX, "B", 1),
+        )
+        val equipped = listOf(TitleId("equipped_b"), TitleId("equipped_a"))
+        val visible = playerTitlesForPage(definitions, TitleMenuPage.PREFIX, equipped) { it.value != "locked" }
+        assertEquals(listOf("equipped_b", "equipped_a", "first", "last"), visible.map { it.id.value })
+    }
+
+    @Test
     fun `two and a half pages use four rows without losing or repeating titles`() {
         val titles = (1..90).map { title("title_$it", TitleSlot.PREFIX, "Test", it) }
         val pages = (0..2).map { entriesOnPage(titles, it) }

@@ -6,6 +6,7 @@ import dev.fancycrests.api.TitleDefinition
 import dev.fancycrests.api.TitleId
 import dev.fancycrests.api.TitleSlot
 import dev.fancycrests.core.CoreServices
+import dev.fancycrests.core.selection.Eligibility
 import dev.fancycrests.core.selection.RejectionReason
 import dev.fancycrests.core.selection.SelectionResult
 import dev.fancycrests.core.selection.UnequipTarget
@@ -43,6 +44,7 @@ private sealed interface MenuAction {
     data object ResetNickname : MenuAction
 
     data object ToggleOwnNametag : MenuAction
+    data object Back : MenuAction
 
     data class SelectNickname(val text: String) : MenuAction
 }
@@ -167,6 +169,7 @@ class TitleMenu private constructor(
             MenuAction.EditNickname -> openNicknameInput()
             MenuAction.ResetNickname -> resetNickname()
             MenuAction.ToggleOwnNametag -> toggleOwnNametag()
+            MenuAction.Back -> target.back?.invoke()
             is MenuAction.SelectNickname -> selectNickname(action.text)
             is MenuAction.ToggleTitle -> handleToggle(action)
         }
@@ -264,17 +267,23 @@ class TitleMenu private constructor(
         if (menu.target.uuid == target.uuid) menu.renderPage()
     }
 
-    private fun sortedTitles(): List<TitleDefinition> = titlesForPage(core.catalogService.all(), menuPage)
+    private fun visibleTitles(): List<TitleDefinition> {
+        val state = core.selectionService.stateOf(target.uuid)
+        val equipped = if (menuPage == TitleMenuPage.PREFIX) state.prefixes else state.suffixes
+        return playerTitlesForPage(core.catalogService.all(), menuPage, equipped) {
+            core.selectionService.isEligible(target.uuid, it) != Eligibility.NotEligible
+        }
+    }
 
-    private fun pageCount(): Int {
-        val size = if (menuPage == TitleMenuPage.NICKNAME) core.configService.current.nickname.presets.size else sortedTitles().size
+    private fun pageCount(titleCount: Int = visibleTitles().size): Int {
+        val size = if (menuPage == TitleMenuPage.NICKNAME) core.configService.current.nickname.presets.size else titleCount
         return maxOf(1, (size + PAGE_SIZE - 1) / PAGE_SIZE)
     }
 
     private fun renderPage() {
         renderedVersion = captureVersion()
-        val definitions = sortedTitles()
-        val pages = pageCount()
+        val definitions = visibleTitles()
+        val pages = pageCount(definitions.size)
         if (page > pages - 1) page = pages - 1
         if (page < 0) page = 0
 
@@ -297,47 +306,68 @@ class TitleMenu private constructor(
             actions[slot] = MenuAction.ToggleTitle(definition.id, definition.slot)
         }
 
-        if (menuPage == TitleMenuPage.NICKNAME) renderNicknamePage(state)
+        if (menuPage == TitleMenuPage.NICKNAME) {
+            renderNicknamePage(state)
+            if (core.configService.current.nickname.presets.isEmpty()) {
+                backing.setItem(22, ControlItem(Items.PAPER, "No nickname presets", true))
+            }
+        } else if (definitions.isEmpty()) {
+            backing.setItem(22, ControlItem(Items.PAPER, "No available ${menuPage.label.lowercase()}", true))
+        }
 
         val ownVisible = core.ownNametagVisible(target.uuid)
-        backing.setItem(0, ControlItem(Items.ENDER_EYE, "Own nametag", true).copyLore { lore ->
+        backing.setItem(8, ControlItem(Items.ENDER_EYE, "Own nametag", true).copyLore { lore ->
             lore += Component.literal(if (ownVisible) "Visible where allowed" else "Hidden")
                 .withStyle(if (ownVisible) ChatFormatting.GREEN else ChatFormatting.RED)
             lore += Component.literal("Click to change").withStyle(ChatFormatting.GRAY)
         })
-        actions[0] = MenuAction.ToggleOwnNametag
+        actions[8] = MenuAction.ToggleOwnNametag
 
         val config = core.configService.current
         val preview = core.snapshotResolver.resolveFor(
             config.channels.headRenderTemplate, state, target.name,
             includeHeadLines = true, headLineLimit = config.nametagPreviewLines,
         )
-        backing.setItem(4, ControlItem(Items.PLAYER_HEAD, target.name, true).apply {
+        backing.setItem(0, ControlItem(Items.PLAYER_HEAD, "${target.name} • Preview", true).apply {
             set(DataComponents.PROFILE, target.profile)
-            set(DataComponents.LORE, ItemLore(preview.headLines.map { line ->
-                withoutItalic(Component.empty().withStyle(ChatFormatting.WHITE).append(line.text))
-            }))
+        }.copyLore { lore ->
+            lore += Component.literal("Display name  ").withStyle(ChatFormatting.GRAY).append(preview.displayName.copy())
+            for (line in preview.headLines) lore += line.text.copy()
         })
 
-        val canPrev = page > 0
-        backing.setItem(45, ControlItem(Items.ARROW, "Previous page", canPrev, showUnavailable = false))
-        if (canPrev) actions[45] = MenuAction.PreviousPage
-
-        backing.setItem(49, ControlItem(Items.BOOK, "${menuPage.label} — page ${page + 1}/$pages", true))
-
-        val canNext = page < pages - 1
-        backing.setItem(53, ControlItem(Items.ARROW, "Next page", canNext, showUnavailable = false))
-        if (canNext) actions[53] = MenuAction.NextPage
+        if (page > 0) {
+            backing.setItem(45, ControlItem(Items.ARROW, "Previous page", true))
+            actions[45] = MenuAction.PreviousPage
+        }
+        if (pages > 1) backing.setItem(49, ControlItem(Items.BOOK, "Page ${page + 1}/$pages", true))
+        if (page < pages - 1) {
+            backing.setItem(53, ControlItem(Items.ARROW, "Next page", true))
+            actions[53] = MenuAction.NextPage
+        }
+        if (target.back != null) {
+            backing.setItem(52, ControlItem(Items.BARRIER, "Back to player management", true))
+            actions[52] = MenuAction.Back
+        }
 
         val navigation = listOf(
-            Triple(6, TitleMenuPage.PREFIX, Items.GOLD_INGOT),
-            Triple(7, TitleMenuPage.SUFFIX, Items.DIAMOND),
-            Triple(8, TitleMenuPage.NICKNAME, Items.EMERALD),
+            Triple(3, TitleMenuPage.PREFIX, Items.GOLD_INGOT),
+            Triple(4, TitleMenuPage.SUFFIX, Items.DIAMOND),
+            Triple(5, TitleMenuPage.NICKNAME, Items.NAME_TAG),
         )
         for ((index, destination, item) in navigation) {
-            backing.setItem(index, ControlItem(item, destination.label, true).copyLore { lore ->
-                lore += Component.literal(if (destination == menuPage) "Current menu" else "Click to open")
-                    .withStyle(if (destination == menuPage) ChatFormatting.GRAY else ChatFormatting.GREEN)
+            val active = destination == menuPage
+            backing.setItem(index, ControlItem(item, destination.label, true, selected = active).copyLore { lore ->
+                when (destination) {
+                    TitleMenuPage.PREFIX -> lore += Component.literal(
+                        "${state.prefixes.size}/${config.equipment.maxPrefixes} equipped",
+                    ).withStyle(ChatFormatting.GRAY)
+                    TitleMenuPage.SUFFIX -> lore += Component.literal(
+                        "${state.suffixes.size}/${config.equipment.maxSuffixes} equipped",
+                    ).withStyle(ChatFormatting.GRAY)
+                    TitleMenuPage.NICKNAME -> lore += Component.literal(state.nickname ?: "Profile name")
+                        .withStyle(ChatFormatting.GRAY)
+                }
+                if (!active) lore += Component.literal("Click to open").withStyle(ChatFormatting.GREEN)
             })
             if (destination != menuPage) actions[index] = MenuAction.OpenPage(destination)
         }
@@ -474,6 +504,17 @@ internal fun titlesForPage(definitions: Collection<TitleDefinition>, page: Title
         compareBy({ it.category ?: "" }, { it.sortOrder }, { it.id.value }),
     )
 
+internal fun playerTitlesForPage(
+    definitions: Collection<TitleDefinition>,
+    page: TitleMenuPage,
+    equipped: List<TitleId>,
+    eligible: (TitleId) -> Boolean,
+): List<TitleDefinition> =
+    titlesForPage(definitions, page).filter { eligible(it.id) }.sortedBy {
+        val index = equipped.indexOf(it.id)
+        if (index < 0) Int.MAX_VALUE else index
+    }
+
 internal fun <T> entriesOnPage(entries: List<T>, page: Int): List<T> =
     entries.drop(page * TitleMenu.PAGE_SIZE).take(TitleMenu.PAGE_SIZE)
 
@@ -482,11 +523,15 @@ private fun ControlItem(
     item: net.minecraft.world.item.Item,
     label: String,
     enabled: Boolean,
-    showUnavailable: Boolean = true,
+    selected: Boolean = false,
 ): ItemStack {
     val stack = ItemStack(item)
-    val name = Component.literal(if (enabled || !showUnavailable) label else "$label (unavailable)")
-    stack.set(DataComponents.CUSTOM_NAME, withoutItalic(name.withStyle(if (enabled) ChatFormatting.WHITE else ChatFormatting.DARK_GRAY)))
+    val color = when {
+        selected -> ChatFormatting.GOLD
+        enabled -> ChatFormatting.WHITE
+        else -> ChatFormatting.GRAY
+    }
+    stack.set(DataComponents.CUSTOM_NAME, withoutItalic(Component.literal(label).withStyle(color)))
     return stack
 }
 

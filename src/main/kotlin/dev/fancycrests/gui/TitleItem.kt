@@ -60,7 +60,7 @@ internal fun titleItemText(
     val slotName = if (definition.slot == TitleSlot.PREFIX) "Prefix" else "Suffix"
     val name = withoutItalic(definition.displayName)
     if (locked) name.withStyle(ChatFormatting.GRAY)
-    if (index >= 0) name.append(Component.literal(" ($slotName #${index + 1})").withStyle(ChatFormatting.GRAY))
+    if (index >= 0) name.append(Component.literal(" • Equipped #${index + 1}").withStyle(ChatFormatting.GOLD))
 
     val lore = mutableListOf<Component>()
     lore += Component.literal("Preview: ").withStyle(ChatFormatting.GRAY).append(definition.text.copy())
@@ -76,7 +76,7 @@ internal fun titleItemText(
                 "Locked: requires an admin grant"
             },
         ).withStyle(ChatFormatting.RED)
-        equipped.size >= slotLimit -> Component.literal("$slotName slots full").withStyle(ChatFormatting.RED)
+        equipped.size >= slotLimit -> Component.literal("$slotName slots full • Unequip one first").withStyle(ChatFormatting.RED)
         else -> Component.literal("Click to equip").withStyle(ChatFormatting.GREEN)
     }
     return TitleItemText(withoutItalic(name), lore.map(::withoutItalic))

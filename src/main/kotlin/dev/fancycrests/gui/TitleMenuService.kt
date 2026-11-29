@@ -19,6 +19,7 @@ internal data class TitleMenuTarget(
     val name: String,
     val profile: ResolvableProfile,
     val inspected: Boolean = false,
+    val back: (() -> Unit)? = null,
 ) {
     val accessPermission: String get() = if (inspected) Permissions.ADMIN_MENU else Permissions.MENU
     val changeReason: String get() = if (inspected) "admin-menu" else "menu"
@@ -40,13 +41,20 @@ object TitleMenuService {
         return open(player, core, target, TitleMenuPage.PREFIX)
     }
 
-    internal fun openInspect(viewer: ServerPlayer, core: CoreServices, server: MinecraftServer, uuid: UUID): Boolean {
+    internal fun openInspect(
+        viewer: ServerPlayer,
+        core: CoreServices,
+        server: MinecraftServer,
+        uuid: UUID,
+        back: (() -> Unit)? = null,
+    ): Boolean {
         val profile = server.playerList.getPlayer(uuid)?.gameProfile
         val target = TitleMenuTarget(
             uuid = uuid,
             name = profile?.name() ?: server.services().nameToIdCache().get(uuid).orElse(null)?.name() ?: uuid.toString(),
             profile = profile?.let(ResolvableProfile::createResolved) ?: ResolvableProfile.createUnresolved(uuid),
             inspected = true,
+            back = back,
         )
         return open(viewer, core, target, TitleMenuPage.PREFIX)
     }

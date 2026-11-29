@@ -43,7 +43,7 @@ class TitleItemTest {
         )
         val name = item.name
         val lore = ItemLore(item.lore).styledLines()
-        assertEquals("Builder (Prefix #2)", name.string)
+        assertEquals("Builder • Equipped #2", name.string)
         assertEquals("Click to unequip", lore.last().string)
         assertEquals(TextColor.fromLegacyFormat(ChatFormatting.RED), lore.last().style.color)
         assertUpright(name)
@@ -54,7 +54,7 @@ class TitleItemTest {
     fun `full slot replaces equip prompt without blocking unequip`() {
         val full = state(prefixes = listOf(TitleId("vip")))
         val item = titleItemText(definition(), full, Eligibility.Public, 1)
-        assertEquals("Prefix slots full", ItemLore(item.lore).styledLines().last().string)
+        assertEquals("Prefix slots full • Unequip one first", ItemLore(item.lore).styledLines().last().string)
 
         val equipped = titleItemText(definition(), state(prefixes = listOf(TitleId("builder"))), Eligibility.Public, 1)
         assertEquals("Click to unequip", ItemLore(equipped.lore).styledLines().last().string)
@@ -69,6 +69,6 @@ class TitleItemTest {
         val equipped = titleItemText(
             definition(TitleSlot.SUFFIX), state(suffixes = listOf(TitleId("builder"))), Eligibility.Public, 1,
         )
-        assertEquals("Builder (Suffix #1)", equipped.name.string)
+        assertEquals("Builder • Equipped #1", equipped.name.string)
     }
 }
