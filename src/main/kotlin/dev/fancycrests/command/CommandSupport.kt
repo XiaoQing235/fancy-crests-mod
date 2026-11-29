@@ -1,7 +1,8 @@
 package dev.fancycrests.command
 
 import com.mojang.brigadier.context.CommandContext
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
+import dev.fancycrests.i18n.messages
 import com.mojang.brigadier.context.StringRange
 import com.mojang.brigadier.suggestion.Suggestion
 import com.mojang.brigadier.suggestion.Suggestions
@@ -50,13 +51,6 @@ object CommandSupport {
     const val ADMIN_PERMISSIONS = "fancycrests.admin.permissions"
     const val ADMIN_CONFIG = "fancycrests.admin.config"
 
-    private val UNKNOWN_PLAYER = DynamicCommandExceptionType { name ->
-        Component.literal("No player matches '$name'. Only exact online player names and UUIDs are accepted; nicknames are never used as targets.")
-    }
-    private val AMBIGUOUS_PLAYER = DynamicCommandExceptionType { name ->
-        Component.literal("'$name' is ambiguous; use the player's UUID instead.")
-    }
-
     // ------------------------------------------------------------------
     // Permissions
     // ------------------------------------------------------------------
@@ -77,7 +71,7 @@ object CommandSupport {
     fun requirePermission(source: CommandSourceStack, core: CoreServices, node: String): Boolean {
         if (!hasPermission(source, core, node)) {
             source.sendFailure(
-                Component.literal("You lack permission '$node' (explicit denies cannot be overridden by operator status)."),
+                Component.literal(source.messages.text("command.denied", node)),
             )
             return false
         }
@@ -88,7 +82,7 @@ object CommandSupport {
     fun requirePlayer(source: CommandSourceStack): net.minecraft.server.level.ServerPlayer? {
         val player = source.player
         if (player == null) {
-            source.sendFailure(Component.literal("Only players can run this command."))
+            source.sendFailure(Component.literal(source.messages.text("command.only_players")))
         }
         return player
     }
@@ -102,7 +96,7 @@ object CommandSupport {
      * name. Nicknames are never consulted; unresolvable input raises a
      * brigadier error.
      */
-    fun resolveTargetOrThrow(core: CoreServices, input: String): TargetResolution.Resolved =
+    fun resolveTargetOrThrow(source: CommandSourceStack, core: CoreServices, input: String): TargetResolution.Resolved =
         when (
             val lookup = targetLookup(
                 input = input,
@@ -112,8 +106,8 @@ object CommandSupport {
             )
         ) {
             is TargetLookup.Hit -> lookup.resolved
-            TargetLookup.UnknownPlayer -> throw UNKNOWN_PLAYER.create(input)
-            TargetLookup.AmbiguousName -> throw AMBIGUOUS_PLAYER.create(input)
+            TargetLookup.UnknownPlayer -> throw SimpleCommandExceptionType(Component.literal(source.messages.text("command.unknown_player", input))).create()
+            TargetLookup.AmbiguousName -> throw SimpleCommandExceptionType(Component.literal(source.messages.text("command.ambiguous_player", input))).create()
         }
 
     // ------------------------------------------------------------------

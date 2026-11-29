@@ -7,12 +7,12 @@ import dev.fancycrests.api.TitleId
 import dev.fancycrests.api.TitleSlot
 import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.selection.Eligibility
-import dev.fancycrests.core.selection.RejectionReason
 import dev.fancycrests.core.selection.SelectionResult
 import dev.fancycrests.core.selection.UnequipTarget
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.fancycrests.i18n.messages
+import dev.fancycrests.i18n.selectionRejection
 import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -199,14 +199,13 @@ class TitleMenu private constructor(
             TitleSlot.SUFFIX -> state.suffixes
         }
         val alreadyEquipped = action.titleId in equipped
-        val titleName = core.catalogService.get(action.titleId)?.displayName?.string ?: action.titleId.value
         val callback: (SelectionResult) -> Unit = { result ->
             try {
                 when (result) {
                     is SelectionResult.Success -> Unit // state change already re-rendered below
                     is SelectionResult.Rejected ->
                         viewer.sendSystemMessage(
-                            Component.literal(rejectionText(result, titleName)).withStyle(ChatFormatting.RED),
+                            Component.literal(messages.selectionRejection(result)).withStyle(ChatFormatting.RED),
                         )
                     SelectionResult.Conflict ->
                         viewer.sendSystemMessage(
@@ -475,19 +474,6 @@ class TitleMenu private constructor(
             return false
         }
         return true
-    }
-
-    private fun rejectionText(rejection: SelectionResult.Rejected, titleName: String): String {
-        val detail = rejection.detail?.let { ": $it" } ?: ""
-        return when (rejection.reason) {
-            RejectionReason.TITLE_NOT_FOUND -> "Unknown title '$titleName'$detail"
-            RejectionReason.SLOT_MISMATCH -> "'$titleName' belongs to the other slot$detail"
-            RejectionReason.ALREADY_EQUIPPED -> "'$titleName' is already equipped$detail"
-            RejectionReason.LIMIT_REACHED -> "Equip limit reached$detail"
-            RejectionReason.NOT_ELIGIBLE -> "'$titleName' is unavailable to ${target.name}$detail"
-            RejectionReason.EVENT_CANCELLED -> "Cancelled by an event listener$detail"
-            else -> "'$titleName' could not be changed$detail"
-        }
     }
 
     companion object {

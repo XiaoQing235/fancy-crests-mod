@@ -4,6 +4,7 @@ import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.selection.SelectionResult
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.fancycrests.i18n.messages
+import dev.fancycrests.i18n.selectionRejection
 import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -113,7 +114,7 @@ internal fun openNicknameInput(viewer: ServerPlayer, core: CoreServices, target:
 internal fun sendNicknameResult(player: ServerPlayer, result: SelectionResult, nickname: String?) {
     val text = when (result) {
         is SelectionResult.Success -> if (nickname == null) player.messages.text("common.nickname_reset") else player.messages.text("common.nickname_set", nickname)
-        is SelectionResult.Rejected -> player.messages.text("common.nickname_rejected", result.detail ?: result.reason.name)
+        is SelectionResult.Rejected -> player.messages.selectionRejection(result)
         SelectionResult.Conflict -> player.messages.text("common.conflict")
         is SelectionResult.StorageFailure -> player.messages.text("common.storage", result.message)
         SelectionResult.Cancelled -> player.messages.text("common.cancelled")

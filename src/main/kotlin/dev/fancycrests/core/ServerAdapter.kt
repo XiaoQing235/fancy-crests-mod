@@ -79,6 +79,11 @@ interface ServerAdapter {
      */
     fun sendSystemMessage(uuid: UUID, message: net.minecraft.network.chat.Component)
 
+    /** Builds a message using the recipient's current client language. */
+    fun sendLocalizedMessage(uuid: UUID, message: (String?) -> net.minecraft.network.chat.Component) {
+        sendSystemMessage(uuid, message(null))
+    }
+
     /**
      * Broadcasts a tab-list display-name override for [uuid] to every online
      * client; `null` restores the default profile name. Main thread.
@@ -190,6 +195,13 @@ class MinecraftServerAdapter(private val server: net.minecraft.server.MinecraftS
             names[profile.name().lowercase()] = profile.id()
         }
         return names
+    }
+
+    override fun sendLocalizedMessage(uuid: UUID, message: (String?) -> net.minecraft.network.chat.Component) {
+        execute {
+            val player = server.playerList.getPlayer(uuid) ?: return@execute
+            player.sendSystemMessage(message(player.clientInformation().language()))
+        }
     }
 
     override fun sendSystemMessage(uuid: UUID, message: net.minecraft.network.chat.Component) {

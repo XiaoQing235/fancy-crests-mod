@@ -48,6 +48,10 @@
 3. 首次启动服务器，等待生成默认配置文件 `config/FancyCrests/config.yaml`。
 4. 按需编辑称号、模板和规则，然后执行 `/fc admin config reload` 使其生效。
 
+## 语言
+
+菜单和游戏操作反馈随玩家的 Minecraft 语言切换。客户端选择简体中文（`zh_cn`）时使用简体中文，其他语言和服务器控制台使用英文。称号和预设昵称使用服主填写的文本。
+
 ## 命令
 
 四个命令根的语法和行为完全相同，可互换使用。`/fc`、`/fancycrests`、`/names`、`/customnames`。以下示例使用 `/fc`。

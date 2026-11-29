@@ -5,6 +5,7 @@ import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.event.TitleChangeEventPre
 import dev.fancycrests.core.event.TitleOperationType
 import java.util.concurrent.ConcurrentHashMap
+import dev.fancycrests.i18n.Messages
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -128,11 +129,10 @@ object PlayerFeedback {
                 core.catalogService.get(id)?.displayName?.string ?: id.value
             }
             if (names.isNotEmpty()) {
-                core.serverAdapter.sendSystemMessage(
-                    event.uuid,
-                    Component.literal("Lost eligibility; unequipped: ${names.joinToString(", ")}.")
-                        .withStyle(ChatFormatting.YELLOW),
-                )
+                core.serverAdapter.sendLocalizedMessage(event.uuid) { language ->
+                    Component.literal(Messages.forLanguage(language).text("notice.eligibility_lost", names.joinToString(", ")))
+                        .withStyle(ChatFormatting.YELLOW)
+                }
             }
             throttledLog(
                 event.uuid,

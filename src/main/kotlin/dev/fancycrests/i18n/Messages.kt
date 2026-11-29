@@ -2,6 +2,7 @@ package dev.fancycrests.i18n
 
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import dev.fancycrests.core.selection.SelectionResult
 import java.util.Locale
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.server.level.ServerPlayer
@@ -27,6 +28,11 @@ internal class Messages private constructor(private val translations: Map<String
             return Messages(values.entrySet().associate { it.key to it.value.asString })
         }
     }
+}
+
+internal fun Messages.selectionRejection(rejection: SelectionResult.Rejected): String {
+    val summary = text("rejection.${rejection.reason.name.lowercase(Locale.ROOT)}")
+    return rejection.detail?.let { "$summary ($it)" } ?: summary
 }
 
 internal val ServerPlayer.messages: Messages get() = Messages.forLanguage(clientInformation().language())

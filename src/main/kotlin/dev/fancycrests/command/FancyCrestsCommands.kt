@@ -6,13 +6,15 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.arguments.StringArgumentType
 import dev.fancycrests.api.Permissions
+import dev.fancycrests.i18n.Messages
+import dev.fancycrests.i18n.messages
+import dev.fancycrests.i18n.selectionRejection
 import dev.fancycrests.api.TitleId
 import dev.fancycrests.api.TitleSlot
 import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.InvalidNicknameEntry
 import dev.fancycrests.core.config.ConfigLoadResult
 import dev.fancycrests.core.selection.Eligibility
-import dev.fancycrests.core.selection.RejectionReason
 import dev.fancycrests.core.selection.SelectionResult
 import dev.fancycrests.core.selection.UnequipTarget
 import dev.fancycrests.gui.TitleMenuService
@@ -88,8 +90,8 @@ object FancyCrestsCommands {
             }
 
     private fun showHelp(source: CommandSourceStack, core: CoreServices): Int {
-        if (source.player != null && !core.isStarted) return source.fail("Fancy Crests is still starting.")
-        source.success("Fancy Crests · /fc")
+        if (source.player != null && !core.isStarted) return source.fail(source.messages.text("common.starting"))
+        source.success(source.messages.text("command.help"))
         fun show(permission: String, example: String) {
             if (CommandSupport.hasPermission(source, core, permission)) source.success("/fc $example")
         }
@@ -130,9 +132,9 @@ object FancyCrestsCommands {
         val player = CommandSupport.requirePlayer(ctx.source) ?: return 0
         core.setOwnNametagVisible(player.uuid, visible) { error ->
             if (error == null) {
-                ctx.source.sendSuccess({ Component.literal("Own nametag ${if (visible) "enabled" else "disabled"}.") }, false)
+                ctx.source.sendSuccess({ Component.literal(ctx.source.messages.text(if (visible) "command.nametag_on" else "command.nametag_off")) }, false)
             } else {
-                ctx.source.sendFailure(Component.literal("Could not save nametag preference: ${error.message}"))
+                ctx.source.sendFailure(Component.literal(ctx.source.messages.text("common.nametag_error", error.message)))
             }
         }
         return Command.SINGLE_SUCCESS
@@ -149,7 +151,7 @@ object FancyCrestsCommands {
         // instead of silently equipping it into its own slot while reporting
         // the one the player asked for.
         core.selectionService.equip(uuid, titleId, "command", expectedSlot = slot) { result ->
-            reportResult(source, result, successText = "Equipped ${titleId.value} as ${slot.name.lowercase()}.")
+            reportResult(source, result, successText = source.messages.text("command.equipped", titleId.value, source.messages.text(if (slot == TitleSlot.PREFIX) "menu.slot_prefix" else "menu.slot_suffix").lowercase(java.util.Locale.ROOT)))
         }
         return Command.SINGLE_SUCCESS
     }
@@ -160,11 +162,13 @@ object FancyCrestsCommands {
         if (!CommandSupport.requirePermission(source, core, Permissions.EQUIP)) return 0
         val uuid = player.gameProfile.id()
         core.selectionService.unequip(uuid, slot, target, "command") { result ->
-            val label = when (target) {
-                is UnequipTarget.All -> "all ${slot.name.lowercase()}es"
-                is UnequipTarget.One -> target.titleId.value
+            val success = when (target) {
+                is UnequipTarget.All -> source.messages.text("command.cleared", source.messages.text(
+                    if (slot == TitleSlot.PREFIX) "menu.prefixes" else "menu.suffixes",
+                ).lowercase(java.util.Locale.ROOT))
+                is UnequipTarget.One -> source.messages.text("command.unequipped", target.titleId.value)
             }
-            reportResult(source, result, successText = "Unequipped $label.")
+            reportResult(source, result, successText = success)
         }
         return Command.SINGLE_SUCCESS
     }
@@ -176,9 +180,9 @@ object FancyCrestsCommands {
         val uuid = player.gameProfile.id()
         val callback: (SelectionResult) -> Unit = { result ->
             val success = if (text == null) {
-                "Nickname reset; you are shown as your profile name again."
+                source.messages.text("common.nickname_reset")
             } else {
-                "Nickname set to '$text'."
+                source.messages.text("common.nickname_set", text)
             }
             reportResult(source, result, successText = success)
         }
@@ -202,8 +206,8 @@ object FancyCrestsCommands {
         if (!CommandSupport.requirePermission(source, core, node)) return 0
         val reason = if (nickname == null) "admin-reset" else "admin-set"
         core.selectionService.setNickname(target.uuid, nickname, reason) { result ->
-            val message = if (nickname == null) "Reset nickname of ${target.displayName}."
-            else "Set nickname of ${target.displayName} to '$nickname'."
+            val message = if (nickname == null) source.messages.text("command.admin_reset", target.displayName)
+            else source.messages.text("command.admin_set", target.displayName, nickname)
             reportResult(
                 source,
                 result,
@@ -211,14 +215,12 @@ object FancyCrestsCommands {
             )
             if (result is SelectionResult.Success) {
                 // Best effort; a no-op if the target is offline.
-                core.serverAdapter.sendSystemMessage(
-                    target.uuid,
-                    Component.literal(
-                        if (nickname == null) "An administrator reset your nickname."
-                        else "An administrator set your nickname to '$nickname'.",
-                    )
-                        .withStyle(ChatFormatting.YELLOW),
-                )
+                core.serverAdapter.sendLocalizedMessage(target.uuid) { language ->
+                    val messages = Messages.forLanguage(language)
+                    val text = if (nickname == null) messages.text("notice.nickname_reset")
+                    else messages.text("notice.nickname_set", nickname)
+                    Component.literal(text).withStyle(ChatFormatting.YELLOW)
+                }
             }
             onComplete(result is SelectionResult.Success)
         }
@@ -240,21 +242,17 @@ object FancyCrestsCommands {
                 source,
                 result,
                 successText = if (grant) {
-                    "Granted '${titleId.value}' to ${target.displayName} (${target.uuid})."
+                    source.messages.text("command.granted", titleId.value, target.displayName, target.uuid)
                 } else {
-                    "Revoked local grant of '${titleId.value}' from ${target.displayName} (${target.uuid})."
+                    source.messages.text("command.revoked", titleId.value, target.displayName, target.uuid)
                 },
             )
             // Player-side notice for the affected player (online only).
             if (result is SelectionResult.Success) {
-                val notice = Component.literal(
-                    if (grant) {
-                        "An administrator granted you the title '${titleId.value}'."
-                    } else {
-                        "An administrator revoked your local grant of '${titleId.value}'."
-                    },
-                )
-                core.serverAdapter.sendSystemMessage(target.uuid, notice)
+                core.serverAdapter.sendLocalizedMessage(target.uuid) { language ->
+                    val key = if (grant) "notice.granted" else "notice.revoked"
+                    Component.literal(Messages.forLanguage(language).text(key, titleId.value))
+                }
             }
             onComplete()
         }
@@ -269,25 +267,25 @@ object FancyCrestsCommands {
     internal fun runInspect(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
         val source = ctx.source
         if (!CommandSupport.requirePermission(source, core, Permissions.INSPECT)) return 0
-        val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
+        val target = CommandSupport.resolveTargetOrThrow(source, core, StringArgumentType.getString(ctx, "player"))
         val state = core.selectionService.stateOf(target.uuid)
         val ownership = core.selectionService.ownershipOf(target.uuid)
         val knownName = core.serverAdapter.profileName(target.uuid) ?: "unknown (offline)"
 
         source.success("=== Fancy Crests: ${target.displayName} ===")
         source.success("UUID: ${target.uuid}")
-        source.success("Profile name: $knownName")
-        source.success("Nickname: ${state.nickname ?: "(none)"}")
-        source.success("Revision: ${state.revision}")
+        source.success(source.messages.text("command.profile", knownName))
+        source.success(source.messages.text("command.nickname", state.nickname ?: source.messages.text("command.none")))
+        source.success(source.messages.text("command.revision", state.revision))
         source.success(
-            "Equipped prefixes: " + (state.prefixes.joinToString(", ") { it.value }.ifEmpty { "(none)" }),
+            source.messages.text("command.inspect_prefixes") + (state.prefixes.joinToString(", ") { it.value }.ifEmpty { source.messages.text("command.none") }),
         )
         source.success(
-            "Equipped suffixes: " + (state.suffixes.joinToString(", ") { it.value }.ifEmpty { "(none)" }),
+            source.messages.text("command.inspect_suffixes") + (state.suffixes.joinToString(", ") { it.value }.ifEmpty { source.messages.text("command.none") }),
         )
         source.success(
-            "Ownership: " + (
-                ownership.joinToString(", ") { "${it.titleId.value} [${it.source}]" }.ifEmpty { "(none)" }
+            source.messages.text("command.inspect_ownership") + (
+                ownership.joinToString(", ") { "${it.titleId.value} [${it.source}]" }.ifEmpty { source.messages.text("command.none") }
                 ),
         )
         return Command.SINGLE_SUCCESS
@@ -296,21 +294,21 @@ object FancyCrestsCommands {
     internal fun runPreview(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
         val source = ctx.source
         if (!CommandSupport.requirePermission(source, core, Permissions.PREVIEW)) return 0
-        val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
+        val target = CommandSupport.resolveTargetOrThrow(source, core, StringArgumentType.getString(ctx, "player"))
         val state = core.selectionService.stateOf(target.uuid)
         val profileName = core.serverAdapter.profileName(target.uuid) ?: "Unknown"
-        source.success("Preview for ${target.displayName} (${target.uuid}):")
+        source.success(source.messages.text("command.preview", target.displayName, target.uuid))
         val head = core.snapshotResolver.resolveFor(
             core.configService.current.channels.headRenderTemplate, state, profileName, includeHeadLines = true,
         )
-        source.success(Component.literal("  Display name: ").append(head.displayName.copy()))
+        source.success(Component.literal(source.messages.text("command.preview_name")).append(head.displayName.copy()))
         head.headLines.forEachIndexed { index, line ->
             source.success(
-                Component.literal("  Head line ${index + 1} (seeThrough=${line.seeThrough}, selfVisible=${line.selfVisible}): ")
+                Component.literal(source.messages.text("command.preview_line", index + 1, line.seeThrough, line.selfVisible))
                     .append(line.text.copy()),
             )
         }
-        source.success("  Nickname in use: ${state.nickname ?: "(profile name)"}")
+        source.success(source.messages.text("command.preview_nickname", state.nickname ?: source.messages.text("menu.profile_name")))
         return Command.SINGLE_SUCCESS
     }
 
@@ -320,13 +318,11 @@ object FancyCrestsCommands {
             when (result) {
                 is ConfigLoadResult.Success ->
                     source.success(
-                        "Configuration reloaded (version ${core.configService.version}, " +
-                            "${result.config.titles.size} titles); online players were revalidated.",
+                        source.messages.text("command.reload_ok", core.configService.version, result.config.titles.size),
                     )
                 is ConfigLoadResult.Failure ->
                     source.fail(
-                        "Reload failed; previous configuration stays active. Errors: " +
-                            result.errors.joinToString("; ") { it.toString() },
+                        source.messages.text("command.reload_failed", result.errors.joinToString("; ")),
                     )
             }
             onComplete()
@@ -338,9 +334,9 @@ object FancyCrestsCommands {
         if (!CommandSupport.requirePermission(source, core, Permissions.VALIDATE)) return 0
         core.configService.validateFileAsync { errors ->
             if (errors.isEmpty()) {
-                source.success("Configuration is valid (currently ${core.configService.current.titles.size} titles).")
+                source.success(source.messages.text("command.valid", core.configService.current.titles.size))
             } else {
-                source.fail("Configuration has ${errors.size} problem(s):")
+                source.fail(source.messages.text("command.invalid", errors.size))
                 for (error in errors) {
                     source.fail("  - $error")
                 }
@@ -421,38 +417,15 @@ object FancyCrestsCommands {
     private fun reportResult(source: CommandSourceStack, result: SelectionResult, successText: String) {
         when (result) {
             is SelectionResult.Success -> source.success(successText)
-            is SelectionResult.Rejected -> source.fail(rejectionText(result))
+            is SelectionResult.Rejected -> source.fail(source.messages.selectionRejection(result))
             SelectionResult.Conflict ->
-                source.fail("The change conflicted with a concurrent write; nothing was modified. Try again.")
+                source.fail(source.messages.text("common.conflict"))
             is SelectionResult.StorageFailure ->
-                source.fail("Storage error, nothing was changed: ${result.message}")
+                source.fail(source.messages.text("common.storage", result.message))
             SelectionResult.Cancelled ->
-                source.fail("The change was cancelled by an event listener; nothing was written.")
+                source.fail(source.messages.text("common.cancelled"))
         }
     }
 
-    private fun rejectionText(rejection: SelectionResult.Rejected): String {
-        val detail = rejection.detail?.let { ": $it" } ?: ""
-        return when (rejection.reason) {
-            RejectionReason.TITLE_NOT_FOUND -> "Unknown title${detail}"
-            RejectionReason.SLOT_MISMATCH -> "Title belongs to the other slot${detail}"
-            RejectionReason.ALREADY_EQUIPPED -> "Already equipped${detail}"
-            RejectionReason.LIMIT_REACHED -> "Equip limit reached${detail}"
-            RejectionReason.NOT_ELIGIBLE -> "Not eligible${detail}"
-            RejectionReason.MISSING_PERMISSION -> "Missing permission${detail}"
-            RejectionReason.NICKNAME_DISABLED -> "Nicknames are disabled${detail}"
-            RejectionReason.NICKNAME_TOO_SHORT -> "Nickname too short${detail}"
-            RejectionReason.NICKNAME_TOO_LONG -> "Nickname too long${detail}"
-            RejectionReason.NICKNAME_PATTERN -> "Nickname not allowed${detail}"
-            RejectionReason.NICKNAME_RESERVED -> "Nickname reserved${detail}"
-            RejectionReason.NICKNAME_OCCUPIED -> "Nickname occupies another player's name${detail}"
-            RejectionReason.EVENT_CANCELLED -> "Cancelled by an event listener${detail}"
-            RejectionReason.PLAYER_OFFLINE -> "Player offline${detail}"
-            RejectionReason.CONFIG_PROTECTED ->
-                "Configuration protection mode is active (no valid configuration could be loaded); " +
-                    "all state changes are refused until the configuration is fixed and reloaded${detail}"
-            RejectionReason.INTERNAL_ERROR ->
-                "Internal error, nothing was changed; you can try again${detail}"
-        }
-    }
+
 }

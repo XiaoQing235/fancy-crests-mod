@@ -48,6 +48,10 @@ Nothing needs to be installed on the client.
 3. Start the server once and wait for the default configuration file `config/FancyCrests/config.yaml` to be generated.
 4. Edit titles, templates and rules as needed, then run `/fc admin config reload` to apply them.
 
+## Language
+
+Menus and gameplay feedback use Simplified Chinese when the player selects `zh_cn` in Minecraft. English is used for the console and other client languages. Titles and nickname presets use the text configured by the server.
+
 ## Commands
 
 The four command roots are interchangeable aliases. Examples use `/fc`, and the same syntax works with `/fancycrests`, `/names`, and `/customnames`.

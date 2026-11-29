@@ -6,6 +6,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import dev.fancycrests.api.Permissions
+import dev.fancycrests.i18n.messages
 import dev.fancycrests.api.PermissionVerdict
 import dev.fancycrests.api.TitleId
 import dev.fancycrests.core.CoreServices
@@ -71,7 +72,7 @@ internal object AdminCommands {
                 } else {
                     val target = resolve(ctx, core)
                     val grants = core.configService.current.permissions.nodes[target.uuid]
-                    ctx.source.success("${target.displayName}: allow ${grants?.allow.orEmpty()}, deny ${grants?.deny.orEmpty()}")
+                    ctx.source.success(ctx.source.messages.text("command.rule_list", target.displayName, grants?.allow.orEmpty(), grants?.deny.orEmpty()))
                 }
             }))
         for (verdict in PermissionVerdict.entries) {
@@ -109,7 +110,7 @@ internal object AdminCommands {
                 .then(Commands.argument("value", StringArgumentType.word()).executes { ctx ->
                     val path = StringArgumentType.getString(ctx, "setting")
                     val setting = AdminSetting.entries.find { it.path == path }
-                    if (setting == null) ctx.source.fail("Unknown editable setting '$path'.")
+                    if (setting == null) ctx.source.fail(ctx.source.messages.text("command.setting_unknown", path))
                     else changeSetting(ctx.source, core, setting, StringArgumentType.getString(ctx, "value"))
                 })))
             .then(Commands.literal("validate").executes { FancyCrestsCommands.validateConfig(it.source, core) })
@@ -124,10 +125,14 @@ internal object AdminCommands {
         onComplete: (Boolean) -> Unit = {},
     ): Int {
         if (!CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_PERMISSIONS)) return 0
-        if (!adminPermissionPattern.matches(node)) return source.fail("Enter a permission node or trailing .* rule.")
+        if (!adminPermissionPattern.matches(node)) return source.fail(source.messages.text("admin.invalid_node"))
         core.configService.setAdminPermission(target.uuid, node, verdict) { result ->
-            val message = if (verdict == PermissionVerdict.UNDEFINED) "Cleared local rule '$node' for ${target.displayName}."
-            else "Saved ${verdict.name.lowercase()} rule '$node' for ${target.displayName}."
+                val key = when (verdict) {
+                PermissionVerdict.UNDEFINED -> "command.rule_cleared"
+                PermissionVerdict.ALLOW -> "command.rule_allowed"
+                PermissionVerdict.DENY -> "command.rule_denied"
+            }
+            val message = source.messages.text(key, node, target.displayName)
             onComplete(reportEdit(source, result, message))
         }
         return Command.SINGLE_SUCCESS
@@ -141,9 +146,9 @@ internal object AdminCommands {
         onComplete: (Boolean) -> Unit = {},
     ): Int {
         if (!CommandSupport.requirePermission(source, core, CommandSupport.ADMIN_CONFIG)) return 0
-        val value = setting.parse(input) ?: return source.fail("Invalid value '$input' for ${setting.path}.")
+        val value = setting.parse(input) ?: return source.fail(source.messages.text("command.setting_invalid", input, setting.path))
         core.configService.setAdminSetting(setting, value) { result ->
-            onComplete(reportEdit(source, result, "Saved ${setting.path} = ${value.asString}."))
+            onComplete(reportEdit(source, result, source.messages.text("command.setting_saved", setting.path, value.asString)))
         }
         return Command.SINGLE_SUCCESS
     }
@@ -171,7 +176,7 @@ internal object AdminCommands {
         resolvePlayer(ctx.source, core, StringArgumentType.getString(ctx, "player"))
 
     fun resolvePlayer(source: CommandSourceStack, core: CoreServices, input: String): TargetResolution.Resolved {
-        val target = CommandSupport.resolveTargetOrThrow(core, input)
+        val target = CommandSupport.resolveTargetOrThrow(source, core, input)
         val name = core.serverAdapter.profileName(target.uuid)
             ?: source.server.services().nameToIdCache().get(target.uuid).orElse(null)?.name()
             ?: target.uuid.toString()
@@ -180,7 +185,7 @@ internal object AdminCommands {
 
     private fun open(ctx: CommandContext<CommandSourceStack>, core: CoreServices, player: String?): Int {
         val viewer = CommandSupport.requirePlayer(ctx.source) ?: return 0
-        if (!core.isStarted) return ctx.source.fail("Fancy Crests is still starting.")
+        if (!core.isStarted) return ctx.source.fail(ctx.source.messages.text("common.starting"))
         if (!CommandSupport.requirePermission(ctx.source, core, Permissions.ADMIN_MENU)) return 0
         val target = player?.let { resolvePlayer(ctx.source, core, it) }
         return if (AdminMenu(viewer, core).open(target)) Command.SINGLE_SUCCESS else 0
