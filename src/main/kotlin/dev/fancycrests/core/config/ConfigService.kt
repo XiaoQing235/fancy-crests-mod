@@ -203,9 +203,6 @@ data class ConfigError(val path: String, val message: String) {
     override fun toString(): String = "$path: $message"
 }
 
-/** Title id reserved by the unequip-all operation; never a valid title id (audit #13). */
-private const val RESERVED_TITLE_ALL = "all"
-
 /** Namespace implied by a dimension shorthand such as `overworld` (batch J3). */
 private const val DEFAULT_DIMENSION_NAMESPACE = "minecraft"
 
@@ -732,12 +729,6 @@ class ConfigService(
             if (title.id.isBlank()) {
                 errors += ConfigError("titles[$index].id", "must not be blank")
             }
-            if (title.id == RESERVED_TITLE_ALL) {
-                errors += ConfigError(
-                    "titles[$index].id",
-                    "'${title.id}' is reserved for the unequip-all operation and cannot be a title id",
-                )
-            }
             if (!titleIds.add(title.id)) {
                 errors += ConfigError("titles[$index].id", "duplicate title id '${title.id}'")
             }
@@ -1047,15 +1038,14 @@ class ConfigService(
 
     /**
      * Parses one segment's `type`. Unknown spellings and missing values are
-     * errors with the exact path; the tolerated singular spellings
-     * ("prefix"/"suffix") stay accepted for backward compatibility.
+     * errors with the exact path.
      */
     private fun segmentType(obj: JsonObject, path: String, errors: MutableList<ConfigError>): TemplateSegmentType? {
         val typeText = obj.string("type", null, "$path.type", errors)
         return when (typeText?.lowercase()?.trim()) {
-            "prefixes", "prefix" -> TemplateSegmentType.PREFIXES
+            "prefixes" -> TemplateSegmentType.PREFIXES
             "name" -> TemplateSegmentType.NAME
-            "suffixes", "suffix" -> TemplateSegmentType.SUFFIXES
+            "suffixes" -> TemplateSegmentType.SUFFIXES
             null -> {
                 errors += ConfigError("$path.type", "is required (must be prefixes|name|suffixes)")
                 null
