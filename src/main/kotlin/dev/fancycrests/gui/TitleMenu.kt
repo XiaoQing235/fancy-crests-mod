@@ -398,7 +398,7 @@ class TitleMenu private constructor(
                 },
             ).withStyle(if (canEdit) ChatFormatting.GREEN else ChatFormatting.RED)
             if (!target.inspected && canEdit && nicknameConfig.maxLength > net.minecraft.world.inventory.AnvilMenu.MAX_NAME_LENGTH) {
-                lore += Component.literal("For names over 50 characters, use /fancycrests nickname.").withStyle(ChatFormatting.GRAY)
+                lore += Component.literal("For names over 50 characters, use /fc nickname set.").withStyle(ChatFormatting.GRAY)
             }
         })
         if (canEdit) actions[46] = MenuAction.EditNickname

@@ -2,7 +2,6 @@ package dev.fancycrests.command
 
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.CommandDispatcher
-import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.arguments.StringArgumentType
@@ -23,159 +22,46 @@ import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
 
-/**
- * Command tree shared by /fancycrests, /names, /customnames and /fc.
- *
- * Player commands: menu, equip <prefix|suffix> <id>,
- * unequip <prefix|suffix> <id|all>, nickname <text>, nickname reset.
- * Admin commands (operators by default):
- * nickname reset <player>, grant/revoke <player> <id>,
- * inspect <player>, preview <player>, reload, validate, diagnose.
- * The admin menu command, menu <player>, needs an in-game viewer.
- *
- * Targets are UUIDs or exact online player names; nicknames are never
- * accepted. Permission checks run through the core permission service so
- * explicit denies cannot be bypassed by operator status.
- */
+/** Shared command tree for /fc and its aliases. */
 object FancyCrestsCommands {
 
     /** Registers the command roots once; call from the mod initializer. */
     fun register(core: CoreServices) {
         CommandRegistrationCallback.EVENT.register { dispatcher: CommandDispatcher<CommandSourceStack>, _, _ ->
-            dispatcher.register(build(core, "fancycrests"))
-            dispatcher.register(build(core, "names"))
-            dispatcher.register(build(core, "customnames"))
-            dispatcher.register(build(core, "fc"))
+            registerCommands(dispatcher, core)
         }
         // Player-side feedback (eligibility loss notices, admin op logging).
         PlayerFeedback.attach(core)
     }
 
-    /** Builds one root literal with the full subtree. */
-    fun build(core: CoreServices, rootName: String): LiteralArgumentBuilder<CommandSourceStack> {
-        val root = Commands.literal(rootName)
-            .executes { ctx -> if (ctx.source.player == null) showHelp(ctx.source, core, rootName) else runMenu(ctx, core) }
-            .then(Commands.literal("help").executes { showHelp(it.source, core, rootName) })
-        root.then(AdminCommands.build(core))
-
-        root.then(
-            Commands.literal("menu")
-                .executes { ctx -> runMenu(ctx, core) }
-                .then(
-                    Commands.argument("player", StringArgumentType.word())
-                        .suggests { ctx, builder ->
-                            if (ctx.source.player != null && core.isStarted &&
-                                CommandSupport.hasPermission(ctx.source, core, Permissions.ADMIN_MENU)
-                            ) {
-                                CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
-                            }
-                            builder.buildFuture()
-                        }
-                        .executes { ctx -> runInspectMenu(ctx, core) },
-                ),
-        )
-        root.then(Commands.literal("nametag")
-            .then(Commands.literal("on").executes { ctx -> runOwnNametag(ctx, core, true) })
-            .then(Commands.literal("off").executes { ctx -> runOwnNametag(ctx, core, false) })
-            .then(Commands.literal("show").executes { ctx -> runOwnNametag(ctx, core, true) })
-            .then(Commands.literal("hide").executes { ctx -> runOwnNametag(ctx, core, false) }))
-
-        for ((literal, slot) in listOf("prefix" to TitleSlot.PREFIX, "suffix" to TitleSlot.SUFFIX)) {
-            root.then(
-                Commands.literal(literal)
-                    .then(Commands.literal("equip").then(titleArgument(core, slot, equip = true)))
-                    .then(Commands.literal("unequip").then(titleArgument(core, slot, equip = false)))
-                    .then(Commands.literal("clear").executes { runUnequip(it, core, slot, UnequipTarget.All) }),
-            )
-            root.then(
-                Commands.literal("equip")
-                    .then(
-                        Commands.literal(literal)
-                            .then(
-                                titleArgument(core, slot, equip = true),
-                            ),
-                    ),
-            )
-            root.then(
-                Commands.literal("unequip")
-                    .then(
-                        Commands.literal(literal)
-                            .then(
-                                Commands.literal("all").executes { ctx ->
-                                    runUnequip(ctx, core, slot, UnequipTarget.All)
-                                },
-                            )
-                            .then(
-                                titleArgument(core, slot, equip = false),
-                            ),
-                    ),
-            )
+    internal fun registerCommands(dispatcher: CommandDispatcher<CommandSourceStack>, core: CoreServices) {
+        val open = Command<CommandSourceStack> { ctx ->
+            if (ctx.source.player == null) showHelp(ctx.source, core) else runMenu(ctx, core)
         }
-
-        val nickname = Commands.literal("nickname")
-                .then(
-                    // Self-service reset (no argument) vs the admin form
-                    // (audit II-4): /nickname reset <player> clears another
-                    // player's nickname under fancycrests.admin.nickname_reset.
-                    Commands.literal("reset")
-                        .executes { ctx -> runNickname(ctx, core, null) }
-                        .then(
-                            Commands.argument("player", StringArgumentType.word())
-                                .suggests { ctx, builder ->
-                                    CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
-                                    builder.buildFuture()
-                                }
-                                .executes { ctx -> runAdminNicknameReset(ctx, core) },
-                        ),
-                )
-                .then(
-                    Commands.argument("text", StringArgumentType.greedyString())
-                        .executes { ctx -> runNickname(ctx, core, StringArgumentType.getString(ctx, "text")) },
-                )
-        if (rootName == "fc") {
-            nickname.then(Commands.literal("set")
-                .then(Commands.argument("text", StringArgumentType.greedyString())
-                    .executes { runNickname(it, core, StringArgumentType.getString(it, "text")) }))
+        val root = Commands.literal("fc")
+            .executes(open)
+            .then(Commands.literal("help").executes { showHelp(it.source, core) })
+            .then(Commands.literal("menu").executes { runMenu(it, core) })
+            .then(AdminCommands.build(core))
+            .then(Commands.literal("nametag")
+                .then(Commands.literal("show").executes { runOwnNametag(it, core, true) })
+                .then(Commands.literal("hide").executes { runOwnNametag(it, core, false) }))
+            .then(Commands.literal("nickname")
+                .then(Commands.literal("reset").executes { runNickname(it, core, null) })
+                .then(Commands.literal("set")
+                    .then(Commands.argument("text", StringArgumentType.greedyString())
+                        .executes { runNickname(it, core, StringArgumentType.getString(it, "text")) })))
+        for ((name, slot) in listOf("prefix" to TitleSlot.PREFIX, "suffix" to TitleSlot.SUFFIX)) {
+            root.then(Commands.literal(name)
+                .then(Commands.literal("equip").then(titleArgument(core, slot, equip = true)))
+                .then(Commands.literal("unequip").then(titleArgument(core, slot, equip = false)))
+                .then(Commands.literal("clear").executes { runUnequip(it, core, slot, UnequipTarget.All) }))
         }
-        root.then(nickname)
-
-        root.then(AdminCommands.titleGrant(core, grant = true))
-        root.then(AdminCommands.titleGrant(core, grant = false))
-
-        root.then(
-            Commands.literal("inspect")
-                .then(
-                    Commands.argument("player", StringArgumentType.word())
-                        .suggests { ctx, builder ->
-                            CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
-                            builder.buildFuture()
-                        }
-                        .executes { ctx -> runInspect(ctx, core) },
-                ),
-        )
-
-        root.then(
-            Commands.literal("preview")
-                .then(
-                    Commands.argument("player", StringArgumentType.word())
-                        .suggests { ctx, builder ->
-                            CommandSupport.suggestValues(ctx.source.onlinePlayerNames, builder)
-                            builder.buildFuture()
-                        }
-                        .executes { ctx -> runPreview(ctx, core) },
-                ),
-        )
-
-        root.then(Commands.literal("reload").executes { ctx -> reloadConfig(ctx.source, core) })
-        root.then(Commands.literal("validate").executes { ctx -> validateConfig(ctx.source, core) })
-        root.then(Commands.literal("diagnose").executes { ctx -> runDiagnose(ctx, core) })
-
-        return root
+        val canonical = dispatcher.register(root)
+        for (alias in listOf("fancycrests", "names", "customnames")) {
+            dispatcher.register(Commands.literal(alias).executes(open).redirect(canonical))
+        }
     }
-
-    // ----------------------------------------------------------------------
-    // Player commands
-    // ----------------------------------------------------------------------
 
     private fun titleArgument(
         core: CoreServices,
@@ -203,19 +89,19 @@ object FancyCrestsCommands {
                 else runUnequip(ctx, core, slot, UnequipTarget.One(TitleId(StringArgumentType.getString(ctx, "titleId"))))
             }
 
-    private fun showHelp(source: CommandSourceStack, core: CoreServices, root: String): Int {
+    private fun showHelp(source: CommandSourceStack, core: CoreServices): Int {
         if (source.player != null && !core.isStarted) return source.fail("Fancy Crests is still starting.")
-        source.success("Fancy Crests · /$root")
+        source.success("Fancy Crests · /fc")
         fun show(permission: String, example: String) {
-            if (CommandSupport.hasPermission(source, core, permission)) source.success("/$root $example")
+            if (CommandSupport.hasPermission(source, core, permission)) source.success("/fc $example")
         }
 
         if (source.player != null) {
             show(Permissions.MENU, "menu")
-            source.success("/$root nametag <show|hide>")
+            source.success("/fc nametag <show|hide>")
             show(Permissions.EQUIP, "<prefix|suffix> <equip|unequip> <id>")
             show(Permissions.EQUIP, "<prefix|suffix> clear")
-            show(Permissions.NICKNAME_SET, if (root == "fc") "nickname set <text>" else "nickname <text>")
+            show(Permissions.NICKNAME_SET, "nickname set <text>")
             show(Permissions.NICKNAME_SET, "nickname reset")
             show(Permissions.ADMIN_MENU, "admin menu")
             show(Permissions.ADMIN_MENU, "admin player <player> menu")
@@ -240,15 +126,6 @@ object FancyCrestsCommands {
         val player = CommandSupport.requirePlayer(source) ?: return 0
         if (!CommandSupport.requirePermission(source, core, Permissions.MENU)) return 0
         return if (TitleMenuService.open(player, core)) Command.SINGLE_SUCCESS else 0
-    }
-
-    private fun runInspectMenu(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
-        val source = ctx.source
-        val viewer = CommandSupport.requirePlayer(source) ?: return 0
-        if (!core.isStarted) return source.fail("Fancy Crests is still starting; try again in a moment.")
-        if (!CommandSupport.requirePermission(source, core, Permissions.ADMIN_MENU)) return 0
-        val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
-        return if (TitleMenuService.openInspect(viewer, core, source.server, target.uuid)) Command.SINGLE_SUCCESS else 0
     }
 
     private fun runOwnNametag(ctx: CommandContext<CommandSourceStack>, core: CoreServices, visible: Boolean): Int {
@@ -315,21 +192,6 @@ object FancyCrestsCommands {
     // ----------------------------------------------------------------------
     // Admin commands
     // ----------------------------------------------------------------------
-
-    /**
-     * `/fancycrests nickname reset <player>` (audit II-4): clears another
-     * player's stored nickname. The target is a UUID or an exact online
-     * name (nicknames are never accepted as targets); resetting with
-     * text=null bypasses the allowSet/validation gates in the service, so
-     * this is also the remediation path for nicknames left invalid by a
-     * tightened ruleset (they are kept and listed by /diagnose by design —
-     * this command is the explicit admin action).
-     */
-    private fun runAdminNicknameReset(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
-        if (!CommandSupport.requirePermission(ctx.source, core, CommandSupport.ADMIN_NICKNAME_RESET)) return 0
-        val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
-        return changeAdminNickname(ctx.source, core, target, null)
-    }
 
     internal fun changeAdminNickname(
         source: CommandSourceStack,

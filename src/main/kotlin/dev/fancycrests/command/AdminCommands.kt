@@ -23,9 +23,7 @@ internal object AdminCommands {
         Commands.literal("admin")
             .then(playerCommands(core))
             .then(Commands.literal("diagnose").executes { FancyCrestsCommands.runDiagnose(it, core) })
-            .then(Commands.literal("menu")
-                .executes { open(it, core, null) }
-                .then(playerArgument().executes { open(it, core, StringArgumentType.getString(it, "player")) }))
+            .then(Commands.literal("menu").executes { open(it, core, null) })
             .then(Commands.literal("nickname")
                 .then(Commands.literal("set").then(playerArgument()
                     .then(Commands.argument("nickname", StringArgumentType.greedyString()).executes { ctx ->
@@ -40,8 +38,6 @@ internal object AdminCommands {
                 })))
             .then(permissions(core))
             .then(config(core))
-            .then(titleGrant(core, grant = true))
-            .then(titleGrant(core, grant = false))
 
     private fun playerCommands(core: CoreServices): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal("player").then(playerArgument()
@@ -50,10 +46,6 @@ internal object AdminCommands {
             .then(Commands.literal("preview").executes { FancyCrestsCommands.runPreview(it, core) })
             .then(Commands.literal("grant").then(grantArgument(core, grant = true)))
             .then(Commands.literal("revoke").then(grantArgument(core, grant = false))))
-
-    fun titleGrant(core: CoreServices, grant: Boolean): LiteralArgumentBuilder<CommandSourceStack> =
-        Commands.literal(if (grant) "grant" else "revoke")
-            .then(playerArgument().then(grantArgument(core, grant)))
 
     private fun grantArgument(
         core: CoreServices,

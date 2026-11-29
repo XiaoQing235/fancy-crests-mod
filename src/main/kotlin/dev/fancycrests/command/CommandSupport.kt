@@ -35,7 +35,7 @@ sealed interface TargetResolution {
 object CommandSupport {
 
     /**
-     * Admin node of `/fancycrests nickname reset <player>` (audit II-4).
+     * Admin node of `/fc admin nickname reset <player>`.
      * Declared here as a literal because the frozen `dev.fancycrests.api`
      * Permissions object belongs to another batch; the default policy
      * (OP_LEVEL 2) is registered in NodeDefaults like every admin node.
