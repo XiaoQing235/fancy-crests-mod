@@ -12,6 +12,7 @@ import dev.fancycrests.api.TitleSlot
 import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.InvalidNicknameEntry
 import dev.fancycrests.core.config.ConfigLoadResult
+import dev.fancycrests.core.selection.Eligibility
 import dev.fancycrests.core.selection.RejectionReason
 import dev.fancycrests.core.selection.SelectionResult
 import dev.fancycrests.core.selection.UnequipTarget
@@ -23,8 +24,7 @@ import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
 
 /**
- * Command tree of Fancy Crests, registered under three roots
- * (/fancycrests, /names, /customnames — one shared tree).
+ * Command tree shared by /fancycrests, /names, /customnames and /fc.
  *
  * Player commands: menu, equip <prefix|suffix> <id>,
  * unequip <prefix|suffix> <id|all>, nickname <text>, nickname reset.
@@ -39,12 +39,13 @@ import net.minecraft.network.chat.Component
  */
 object FancyCrestsCommands {
 
-    /** Registers the three roots once; call from the mod initializer. */
+    /** Registers the command roots once; call from the mod initializer. */
     fun register(core: CoreServices) {
         CommandRegistrationCallback.EVENT.register { dispatcher: CommandDispatcher<CommandSourceStack>, _, _ ->
             dispatcher.register(build(core, "fancycrests"))
             dispatcher.register(build(core, "names"))
             dispatcher.register(build(core, "customnames"))
+            dispatcher.register(build(core, "fc"))
         }
         // Player-side feedback (eligibility loss notices, admin op logging).
         PlayerFeedback.attach(core)
@@ -53,6 +54,8 @@ object FancyCrestsCommands {
     /** Builds one root literal with the full subtree. */
     fun build(core: CoreServices, rootName: String): LiteralArgumentBuilder<CommandSourceStack> {
         val root = Commands.literal(rootName)
+            .executes { ctx -> if (ctx.source.player == null) showHelp(ctx.source, core, rootName) else runMenu(ctx, core) }
+            .then(Commands.literal("help").executes { showHelp(it.source, core, rootName) })
         root.then(AdminCommands.build(core))
 
         root.then(
@@ -73,23 +76,23 @@ object FancyCrestsCommands {
         )
         root.then(Commands.literal("nametag")
             .then(Commands.literal("on").executes { ctx -> runOwnNametag(ctx, core, true) })
-            .then(Commands.literal("off").executes { ctx -> runOwnNametag(ctx, core, false) }))
+            .then(Commands.literal("off").executes { ctx -> runOwnNametag(ctx, core, false) })
+            .then(Commands.literal("show").executes { ctx -> runOwnNametag(ctx, core, true) })
+            .then(Commands.literal("hide").executes { ctx -> runOwnNametag(ctx, core, false) }))
 
         for ((literal, slot) in listOf("prefix" to TitleSlot.PREFIX, "suffix" to TitleSlot.SUFFIX)) {
+            root.then(
+                Commands.literal(literal)
+                    .then(Commands.literal("equip").then(titleArgument(core, slot, equip = true)))
+                    .then(Commands.literal("unequip").then(titleArgument(core, slot, equip = false)))
+                    .then(Commands.literal("clear").executes { runUnequip(it, core, slot, UnequipTarget.All) }),
+            )
             root.then(
                 Commands.literal("equip")
                     .then(
                         Commands.literal(literal)
                             .then(
-                                Commands.argument("titleId", StringArgumentType.greedyString())
-                                    .suggests { _, builder ->
-                                        CommandSupport.suggestValues(
-                                            core.catalogService.idsForSlot(slot).map { it.value },
-                                            builder,
-                                        )
-                                        builder.buildFuture()
-                                    }
-                                    .executes { ctx -> runEquip(ctx, core, slot) },
+                                titleArgument(core, slot, equip = true),
                             ),
                     ),
             )
@@ -103,31 +106,13 @@ object FancyCrestsCommands {
                                 },
                             )
                             .then(
-                                Commands.argument("titleId", StringArgumentType.greedyString())
-                                    .suggests { ctx, builder ->
-                                        val player = ctx.source.player
-                                        val equipped = if (player == null) {
-                                            emptyList()
-                                        } else {
-                                            val state = core.selectionService.stateOf(player.gameProfile.id())
-                                            when (slot) {
-                                                TitleSlot.PREFIX -> state.prefixes
-                                                TitleSlot.SUFFIX -> state.suffixes
-                                            }.map { it.value }
-                                        }
-                                        CommandSupport.suggestValues(equipped + "all", builder)
-                                        builder.buildFuture()
-                                    }
-                                    .executes { ctx ->
-                                        runUnequip(ctx, core, slot, UnequipTarget.One(TitleId(StringArgumentType.getString(ctx, "titleId"))))
-                                    },
+                                titleArgument(core, slot, equip = false),
                             ),
                     ),
             )
         }
 
-        root.then(
-            Commands.literal("nickname")
+        val nickname = Commands.literal("nickname")
                 .then(
                     // Self-service reset (no argument) vs the admin form
                     // (audit II-4): /nickname reset <player> clears another
@@ -146,8 +131,13 @@ object FancyCrestsCommands {
                 .then(
                     Commands.argument("text", StringArgumentType.greedyString())
                         .executes { ctx -> runNickname(ctx, core, StringArgumentType.getString(ctx, "text")) },
-                ),
-        )
+                )
+        if (rootName == "fc") {
+            nickname.then(Commands.literal("set")
+                .then(Commands.argument("text", StringArgumentType.greedyString())
+                    .executes { runNickname(it, core, StringArgumentType.getString(it, "text")) }))
+        }
+        root.then(nickname)
 
         root.then(AdminCommands.titleGrant(core, grant = true))
         root.then(AdminCommands.titleGrant(core, grant = false))
@@ -186,6 +176,64 @@ object FancyCrestsCommands {
     // ----------------------------------------------------------------------
     // Player commands
     // ----------------------------------------------------------------------
+
+    private fun titleArgument(
+        core: CoreServices,
+        slot: TitleSlot,
+        equip: Boolean,
+    ): RequiredArgumentBuilder<CommandSourceStack, String> =
+        Commands.argument("titleId", StringArgumentType.greedyString())
+            .suggests { ctx, builder ->
+                val player = ctx.source.player
+                if (player != null && core.isStarted && CommandSupport.hasPermission(ctx.source, core, Permissions.EQUIP)) {
+                    val uuid = player.gameProfile.id()
+                    val state = core.selectionService.stateOf(uuid)
+                    val equipped = if (slot == TitleSlot.PREFIX) state.prefixes else state.suffixes
+                    val ids = if (equip) {
+                        core.catalogService.idsForSlot(slot).filter {
+                            it !in equipped && core.selectionService.isEligible(uuid, it) != Eligibility.NotEligible
+                        }
+                    } else equipped
+                    CommandSupport.suggestValues(ids.map { it.value }, builder)
+                }
+                builder.buildFuture()
+            }
+            .executes { ctx ->
+                if (equip) runEquip(ctx, core, slot)
+                else runUnequip(ctx, core, slot, UnequipTarget.One(TitleId(StringArgumentType.getString(ctx, "titleId"))))
+            }
+
+    private fun showHelp(source: CommandSourceStack, core: CoreServices, root: String): Int {
+        if (source.player != null && !core.isStarted) return source.fail("Fancy Crests is still starting.")
+        source.success("Fancy Crests · /$root")
+        fun show(permission: String, example: String) {
+            if (CommandSupport.hasPermission(source, core, permission)) source.success("/$root $example")
+        }
+
+        if (source.player != null) {
+            show(Permissions.MENU, "menu")
+            source.success("/$root nametag <show|hide>")
+            show(Permissions.EQUIP, "<prefix|suffix> <equip|unequip> <id>")
+            show(Permissions.EQUIP, "<prefix|suffix> clear")
+            show(Permissions.NICKNAME_SET, if (root == "fc") "nickname set <text>" else "nickname <text>")
+            show(Permissions.NICKNAME_SET, "nickname reset")
+            show(Permissions.ADMIN_MENU, "admin menu")
+            show(Permissions.ADMIN_MENU, "admin player <player> menu")
+        }
+        show(Permissions.INSPECT, "admin player <player> inspect")
+        show(Permissions.PREVIEW, "admin player <player> preview")
+        show(Permissions.GRANT, "admin player <player> grant <id>")
+        show(Permissions.REVOKE, "admin player <player> revoke <id>")
+        show(CommandSupport.ADMIN_NICKNAME_SET, "admin nickname set <player> <text>")
+        show(CommandSupport.ADMIN_NICKNAME_RESET, "admin nickname reset <player>")
+        show(CommandSupport.ADMIN_PERMISSIONS, "admin permission <list|allow|deny|clear> <player> [node]")
+        show(CommandSupport.ADMIN_CONFIG, "admin config list")
+        show(CommandSupport.ADMIN_CONFIG, "admin config set <setting> <value>")
+        show(Permissions.VALIDATE, "admin config validate")
+        show(Permissions.RELOAD, "admin config reload")
+        show(Permissions.DIAGNOSE, "admin diagnose")
+        return Command.SINGLE_SUCCESS
+    }
 
     private fun runMenu(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
         val source = ctx.source
@@ -358,7 +406,7 @@ object FancyCrestsCommands {
         return Command.SINGLE_SUCCESS
     }
 
-    private fun runInspect(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
+    internal fun runInspect(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
         val source = ctx.source
         if (!CommandSupport.requirePermission(source, core, Permissions.INSPECT)) return 0
         val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
@@ -385,7 +433,7 @@ object FancyCrestsCommands {
         return Command.SINGLE_SUCCESS
     }
 
-    private fun runPreview(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
+    internal fun runPreview(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
         val source = ctx.source
         if (!CommandSupport.requirePermission(source, core, Permissions.PREVIEW)) return 0
         val target = CommandSupport.resolveTargetOrThrow(core, StringArgumentType.getString(ctx, "player"))
@@ -442,7 +490,7 @@ object FancyCrestsCommands {
         return Command.SINGLE_SUCCESS
     }
 
-    private fun runDiagnose(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
+    internal fun runDiagnose(ctx: CommandContext<CommandSourceStack>, core: CoreServices): Int {
         val source = ctx.source
         if (!CommandSupport.requirePermission(source, core, Permissions.DIAGNOSE)) return 0
         val info = core.diagnostics()

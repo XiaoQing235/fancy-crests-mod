@@ -21,6 +21,8 @@ import net.minecraft.commands.Commands
 internal object AdminCommands {
     fun build(core: CoreServices): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal("admin")
+            .then(playerCommands(core))
+            .then(Commands.literal("diagnose").executes { FancyCrestsCommands.runDiagnose(it, core) })
             .then(Commands.literal("menu")
                 .executes { open(it, core, null) }
                 .then(playerArgument().executes { open(it, core, StringArgumentType.getString(it, "player")) }))
@@ -41,9 +43,23 @@ internal object AdminCommands {
             .then(titleGrant(core, grant = true))
             .then(titleGrant(core, grant = false))
 
+    private fun playerCommands(core: CoreServices): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("player").then(playerArgument()
+            .then(Commands.literal("menu").executes { open(it, core, StringArgumentType.getString(it, "player")) })
+            .then(Commands.literal("inspect").executes { FancyCrestsCommands.runInspect(it, core) })
+            .then(Commands.literal("preview").executes { FancyCrestsCommands.runPreview(it, core) })
+            .then(Commands.literal("grant").then(grantArgument(core, grant = true)))
+            .then(Commands.literal("revoke").then(grantArgument(core, grant = false))))
+
     fun titleGrant(core: CoreServices, grant: Boolean): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal(if (grant) "grant" else "revoke")
-            .then(playerArgument().then(Commands.argument("titleId", StringArgumentType.greedyString())
+            .then(playerArgument().then(grantArgument(core, grant)))
+
+    private fun grantArgument(
+        core: CoreServices,
+        grant: Boolean,
+    ): RequiredArgumentBuilder<CommandSourceStack, String> =
+        Commands.argument("titleId", StringArgumentType.greedyString())
                 .suggests { _, builder ->
                     CommandSupport.suggestValues(core.catalogService.all().map { it.id.value }, builder)
                     builder.buildFuture()
@@ -54,7 +70,7 @@ internal object AdminCommands {
                     else FancyCrestsCommands.changeTitleGrant(
                         ctx.source, core, resolve(ctx, core), TitleId(StringArgumentType.getString(ctx, "titleId")), grant,
                     )
-                }))
+                }
 
     private fun permissions(core: CoreServices): LiteralArgumentBuilder<CommandSourceStack> {
         val permissions = Commands.literal("permission")
