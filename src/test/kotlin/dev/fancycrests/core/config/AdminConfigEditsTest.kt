@@ -80,7 +80,7 @@ class AdminConfigEditsTest {
             val result = CompletableFuture<ConfigLoadResult>()
             service.setAdminSetting(AdminSetting.PREVIEW_LINES, JsonPrimitive(257)) { result.complete(it) }
             assertTrue(assertIs<ConfigLoadResult.Failure>(result.get(5, TimeUnit.SECONDS))
-                .errors.any { it.path == "nametag.previewLines" })
+                .errors.any { it.path == "config.yaml:nametag.previewLines" })
             assertEquals(version, service.version)
             assertEquals(saved, Files.readString(file))
         } finally {

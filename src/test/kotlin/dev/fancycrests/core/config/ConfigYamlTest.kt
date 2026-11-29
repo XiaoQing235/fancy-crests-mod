@@ -20,8 +20,8 @@ class ConfigYamlTest {
         try {
             assertTrue(service.loadOrCreate() is ConfigLoadResult.Success)
             val yaml = Files.readString(path)
-            assertTrue(yaml.contains("channels:"))
-            assertTrue(yaml.contains("# Display channels"))
+            assertTrue(yaml.contains("display:"))
+            assertTrue(yaml.contains("# Display name and independent output channels."))
             assertFalse(Regex("\\p{IsHan}").containsMatchIn(yaml), "generated config must be in English")
             assertTrue(yaml.contains("# Multi-line nametags"))
             val parsed = ConfigYaml.parse(yaml).asJsonObject

@@ -4,12 +4,17 @@ package dev.fancycrests.core.config
 internal object ConfigYamlComments {
     private val introduction = """
         # Fancy Crests configuration
-        # After editing, use /fancycrests validate and /fancycrests reload.
+        # After editing, use /fancycrests admin config validate and /fancycrests admin config reload.
         # Quote text containing colour codes or placeholders, such as "&aVIP" or "%player%".
         # Time values are in server ticks; 20 ticks are about one second at 20 TPS.
     """.trimIndent()
 
     private val sections = mapOf(
+        "display" to """
+            # Display name and independent output channels.
+            # A channel inherits nameTemplate unless it defines its own template.
+            # An empty channel template ([]) produces an empty display name.
+        """.trimIndent(),
         "channels" to """
             # Display channels
             # Enable overhead names, chat, tab list and placeholder exports independently.

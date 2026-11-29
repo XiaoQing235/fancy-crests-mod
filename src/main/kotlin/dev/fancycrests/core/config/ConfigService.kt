@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -339,18 +340,17 @@ class ConfigService(
      * persist that data loss.
      */
     fun loadOrCreate(): ConfigLoadResult {
-        if (!Files.isRegularFile(configFile)) {
+        if (!Files.exists(configFile) && !Files.exists(lastGoodPath) && companions.none { Files.exists(it) }) {
             val defaults = DefaultConfig.create()
             writeDefaults(defaults)
             applyNewConfig(defaults)
             currentState = LoadState.OK
             return ConfigLoadResult.Success(defaults)
         }
-        val result = readParseAndValidate(configFile)
+        val result = readParseAndValidate(configFile, remember = true)
         if (result is ConfigLoadResult.Success) {
             applyNewConfig(result.config)
             currentState = LoadState.OK
-            persistLastGood()
             return result
         }
         val errors = (result as ConfigLoadResult.Failure).errors
@@ -398,7 +398,7 @@ class ConfigService(
     fun reloadAsync(callback: (ConfigLoadResult) -> Unit) {
         ioExecutor.execute {
             val read = try {
-                readParseAndValidate(configFile).also { if (it is ConfigLoadResult.Success) persistLastGood() }
+                readParseAndValidate(configFile, remember = true)
             } catch (t: Throwable) {
                 logger.error("Config reload failed unexpectedly", t)
                 ConfigLoadResult.Failure(
@@ -435,6 +435,8 @@ class ConfigService(
         ioExecutor.execute {
             val result = try {
                 editFile(edit)
+            } catch (e: ConfigParseException) {
+                ConfigLoadResult.Failure(e.errors)
             } catch (e: Exception) {
                 logger.warn("Could not apply administrator configuration edit", e)
                 ConfigLoadResult.Failure(listOf(ConfigError("$", "could not save configuration")))
@@ -450,26 +452,30 @@ class ConfigService(
     }
 
     private fun editFile(edit: (JsonObject) -> Pair<List<String>, JsonElement?>?): ConfigLoadResult {
-        val original = Files.readString(configFile, StandardCharsets.UTF_8)
-        val root = ConfigYaml.parse(original)
-        val before = validateParsed(root)
+        val originals = readSources(configFile)
+        val root = ConfigLayout.merge(originals)
+        val before = validateSources(root, originals)
         if (before is ConfigLoadResult.Failure) return before
-        val (path, value) = edit(root.asJsonObject) ?: return before
-        val updated = ConfigYaml.replace(original, path, value)
-        val result = validateParsed(ConfigYaml.parse(updated))
+        val (path, value) = edit(root) ?: return before
+        val target = if (originals.size > 1 && path.first() == "permissions") permissionsFile else configFile
+        val editPath = if (originals.size > 1 && target == configFile) ConfigLayout.mainPath(path) else path
+        val updated = ConfigYaml.replace(originals.getValue(target), editPath, value)
+        val sources = originals + (target to updated)
+        val merged = ConfigLayout.merge(sources)
+        val result = validateSources(merged, sources)
         if (result is ConfigLoadResult.Failure) return result
 
         val temp = Files.createTempFile(configFile.toAbsolutePath().parent, ".fancycrests-edit-", ".tmp")
         try {
             Files.writeString(temp, updated, StandardCharsets.UTF_8)
-            if (Files.readString(configFile, StandardCharsets.UTF_8) != original) {
+            if (readSources(configFile) != originals) {
                 return ConfigLoadResult.Failure(listOf(ConfigError("$", "configuration changed on disk; retry the edit")))
             }
-            Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } finally {
             Files.deleteIfExists(temp)
         }
-        persistLastGood()
+        persistLastGood(if (sources.size == 1) updated else ConfigYaml.dump(merged))
         return result
     }
 
@@ -492,20 +498,43 @@ class ConfigService(
     // Pipeline internals
     // ------------------------------------------------------------------
 
-    private fun readParseAndValidate(file: Path): ConfigLoadResult {
-        if (!Files.isRegularFile(file)) {
-            return ConfigLoadResult.Failure(
-                listOf(ConfigError(file.toString(), "configuration file is missing")),
-            )
-        }
-        val root = try {
-            ConfigYaml.parse(Files.readString(file, StandardCharsets.UTF_8))
+    private val titlesFile = configFile.resolveSibling("titles.yaml")
+    private val permissionsFile = configFile.resolveSibling("permissions.yaml")
+    private val companions = listOf(titlesFile, permissionsFile)
+
+    private fun readSources(file: Path): Map<Path, String> {
+        fun read(path: Path): String = try {
+            Files.readString(path, StandardCharsets.UTF_8)
         } catch (e: Exception) {
-            return ConfigLoadResult.Failure(
-                listOf(ConfigError(file.toString(), "cannot read or parse YAML: ${e.message}")),
-            )
+            throw ConfigParseException(listOf(ConfigError(path.fileName.toString(), "cannot read file: ${e.message}")))
         }
-        return validateParsed(root)
+        val main = read(file)
+        val sources = linkedMapOf(file to main)
+        if (file == configFile &&
+            (ConfigLayout.mapping(file, main).has("layout") || companions.any { Files.exists(it) })
+        ) {
+            companions.forEach { sources[it] = read(it) }
+        }
+        return sources
+    }
+
+    private fun validateSources(root: JsonObject, sources: Map<Path, String>): ConfigLoadResult {
+        val result = validateParsed(root)
+        return if (result is ConfigLoadResult.Failure && sources.size > 1) {
+            ConfigLoadResult.Failure(result.errors.map { ConfigLayout.sourceError(it, root) })
+        } else result
+    }
+
+    private fun readParseAndValidate(file: Path, remember: Boolean = false): ConfigLoadResult = try {
+        val sources = readSources(file)
+        val root = ConfigLayout.merge(sources)
+        validateSources(root, sources).also {
+            if (remember && it is ConfigLoadResult.Success) {
+                persistLastGood(if (sources.size == 1) sources.getValue(file) else ConfigYaml.dump(root))
+            }
+        }
+    } catch (e: ConfigParseException) {
+        ConfigLoadResult.Failure(e.errors)
     }
 
     private fun validateParsed(root: JsonElement): ConfigLoadResult {
@@ -548,8 +577,10 @@ class ConfigService(
             val parent = configFile.toAbsolutePath().parent
             if (parent != null) Files.createDirectories(parent)
             val temp = configFile.resolveSibling(configFile.fileName.toString() + ".tmp")
-            val yaml = ConfigYaml.dump(toJson(config))
-            Files.writeString(temp, ConfigYamlComments.annotate(yaml), StandardCharsets.UTF_8)
+            val main = ConfigLayout.defaultMain(toJson(config))
+            Files.writeString(titlesFile, ConfigLayout.defaultTitles, StandardOpenOption.CREATE_NEW)
+            Files.writeString(permissionsFile, ConfigLayout.defaultPermissions, StandardOpenOption.CREATE_NEW)
+            Files.writeString(temp, ConfigYamlComments.annotate(ConfigYaml.dump(main)), StandardCharsets.UTF_8)
             try {
                 Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (e: Exception) {
@@ -567,12 +598,12 @@ class ConfigService(
      * take the server down — failures are logged and ignored; the previous
      * copy simply stays as it was.
      */
-    private fun persistLastGood() {
+    private fun persistLastGood(yaml: String) {
         try {
             val parent = lastGoodPath.toAbsolutePath().parent
             if (parent != null) Files.createDirectories(parent)
             val temp = lastGoodPath.resolveSibling(lastGoodPath.fileName.toString() + ".tmp")
-            Files.copy(configFile, temp, StandardCopyOption.REPLACE_EXISTING)
+            Files.writeString(temp, yaml, StandardCharsets.UTF_8)
             try {
                 Files.move(temp, lastGoodPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (e: Exception) {
