@@ -7,9 +7,9 @@
 [![Java](https://img.shields.io/badge/Java-25-ED8B00)](https://adoptium.net/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
-[简体中文](README.zh-CN.md) | English
+[简体中文](README.zh-CN.md) | English | [Download](https://github.com/XiaoQing235/fancy-crests-mod/releases/latest)
 
-This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a rich customizable title experience without requiring anything on the client. It supports prefixes and suffixes with configurable limits and ordering, custom nicknames or preset selections, and up to 2147483647 independently configurable nametag lines.
+This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a rich customizable title experience without requiring anything on the client. Players can equip prefixes and suffixes, choose or set a nickname, and preview their appearance in the game. Server owners control display formats, title eligibility and nickname rules.
 
 > [!CAUTION]
 > Developed with assistance from **GPT-6-Astra**, **DeepSeek-V4.1-Flash-1017** and **GLM-5.3**.
@@ -22,7 +22,7 @@ This is a server-side [Fabric](https://fabricmc.net/) mod that gives players a r
 - **Configurable nametag lines**: Combine text, placeholders and named conditions, and set visibility and refresh intervals for each line.
 - **Display-name templates**: Arrange the `prefixes`, `name` and `suffixes` segments and configure their separators.
 - **Rendered for vanilla clients**: Visible nametag lines use virtual `text_display` entities. A client-side virtual team hides the vanilla name without changing real server scoreboard teams.
-- **Native GUI menu**: Players can browse, preview and equip titles directly in a vanilla container menu.
+- **Player and administrator menus**: Browse eligible titles in catalog order, preview the result, or manage grants, nicknames, permissions and server settings. Menus and player feedback are available in English and Simplified Chinese.
 - **Data persistence**: Uses SQLite with optimistic revision control. Player choices are retained across server restarts.
 - **Configuration hot reload**: Run `/fc admin config reload` to atomically replace the active configuration and revalidate online players.
 - **Built-in permission backend**: Works out of the box without an additional permissions plugin. If LuckPerms is installed, its permission backend can also be used.
@@ -44,9 +44,9 @@ Nothing needs to be installed on the client.
 ## Installation
 
 1. Install Fabric Loader, Fabric API and Fabric Language Kotlin on the server.
-2. Put `FancyCrests-<version>.jar` into the `mods/` directory.
-3. Start the server once and wait for the default configuration file `config/FancyCrests/config.yaml` to be generated.
-4. Edit titles, templates and rules as needed, then run `/fc admin config reload` to apply them.
+2. Download the mod JAR from [GitHub Releases](https://github.com/XiaoQing235/fancy-crests-mod/releases/latest) and put it in the server's `mods/` directory.
+3. Start the server to generate `config.yaml`, `titles.yaml` and `permissions.yaml` under `config/FancyCrests/`. Add titles to `titles.yaml`.
+4. Run `/fc admin config validate`, then `/fc admin config reload`. Join with a vanilla client and run `/fc` to open the player menu.
 
 ## Language
 

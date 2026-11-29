@@ -7,9 +7,9 @@
 [![Java](https://img.shields.io/badge/Java-25-ED8B00)](https://adoptium.net/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
-简体中文 | [English](README.md)
+简体中文 | [English](README.md) | [下载](https://github.com/XiaoQing235/fancy-crests-mod/releases/latest)
 
-这是一个面向服务端的 [Fabric](https://fabricmc.net/) 模组，客户端无需安装任何内容。它能为玩家提供丰富的自定义称号体验：支持限制数量并自由排序的前后缀、可自定义或从预设挑选的昵称，以及由管理员灵活配置的最多 2147483647 行头顶文本。
+这是一个面向服务端的 [Fabric](https://fabricmc.net/) 模组，客户端无需安装任何内容。玩家可以装备前缀和后缀、设置或选择昵称，并在游戏里预览装扮。服主可以配置显示格式、称号资格和昵称规则。
 
 > [!CAUTION]
 > 本项目在 **GPT-6-Astra**、**DeepSeek-V4.1-Flash-1017** 和 **GLM-5.3** 的协助下完成开发。
@@ -22,7 +22,7 @@
 - **可配置的多行头顶文本**：文本可以与占位符和命名条件组合，每行单独设置可见性和刷新间隔。
 - **显示名称模板**：支持调整 `prefixes`、`name`、`suffixes` 片段的排列顺序和分隔符。
 - **专为原版客户端渲染**：可见的头顶行使用虚拟 `text_display` 实体，客户端虚拟队伍负责隐藏原版名称，不会更改服务端真实记分板队伍。
-- **原生 GUI 菜单**：玩家可以直接在原版容器菜单中浏览、预览并装备称号，上手直观。
+- **玩家和管理菜单**：玩家按目录顺序浏览有资格使用的称号并预览装扮。管理员可以发放称号、调整昵称、编辑权限与服务器设置。菜单和玩家反馈支持简体中文和英文。
 - **数据持久化**：底层使用带乐观版本控制的 SQLite 存储数据，服务器重启后玩家的选择依然完整保留。
 - **配置热重载**：执行 `/fc admin config reload` 即可原子替换当前配置，并自动重新校验在线玩家的状态。
 - **内置权限后端**：无需额外安装权限插件即可开箱即用；如果服务器装有 LuckPerms，也可以直接选用其权限后端。
@@ -44,9 +44,9 @@
 ## 安装
 
 1. 在服务端安装 Fabric Loader、Fabric API 和 Fabric Language Kotlin。
-2. 将 `FancyCrests-<version>.jar` 放入 `mods/` 目录。
-3. 首次启动服务器，等待生成默认配置文件 `config/FancyCrests/config.yaml`。
-4. 按需编辑称号、模板和规则，然后执行 `/fc admin config reload` 使其生效。
+2. 从 [GitHub Releases](https://github.com/XiaoQing235/fancy-crests-mod/releases/latest) 下载模组 JAR，放入服务端的 `mods/` 目录。
+3. 启动服务端，在 `config/FancyCrests/` 生成 `config.yaml`、`titles.yaml`、`permissions.yaml`。在 `titles.yaml` 中添加称号。
+4. 先执行 `/fc admin config validate`，再用 `/fc admin config reload` 应用配置。使用原版客户端进服后，输入 `/fc` 打开玩家菜单。
 
 ## 语言
 
