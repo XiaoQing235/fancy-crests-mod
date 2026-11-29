@@ -3,6 +3,7 @@ package dev.fancycrests.gui
 import dev.fancycrests.core.CoreServices
 import dev.fancycrests.core.selection.SelectionResult
 import java.util.concurrent.atomic.AtomicBoolean
+import dev.fancycrests.i18n.messages
 import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -46,7 +47,7 @@ internal class TextInputMenu(
 
     override fun createResult() {
         val confirm = ItemStack(Items.NAME_TAG)
-        confirm.set(DataComponents.CUSTOM_NAME, withoutItalic(Component.literal("Click to confirm").withStyle(ChatFormatting.GREEN)))
+        confirm.set(DataComponents.CUSTOM_NAME, withoutItalic(Component.literal(viewer.messages.text("menu.confirm")).withStyle(ChatFormatting.GREEN)))
         confirm.set(
             DataComponents.LORE,
             ItemLore(listOf(withoutItalic(Component.literal(input).withStyle(ChatFormatting.GRAY)))),
@@ -96,7 +97,7 @@ internal class TextInputMenu(
 }
 
 internal fun openNicknameInput(viewer: ServerPlayer, core: CoreServices, target: TitleMenuTarget) {
-    val title = if (target.inspected) "Nickname: ${target.name}" else "Enter nickname"
+    val title = if (target.inspected) viewer.messages.text("menu.target_nickname", target.name) else viewer.messages.text("menu.enter_nickname_title")
     TextInputMenu.open(viewer, title, { nickname, done ->
         if (!TitleMenuService.canOpen(viewer, core, target)) {
             done(false)
@@ -111,11 +112,11 @@ internal fun openNicknameInput(viewer: ServerPlayer, core: CoreServices, target:
 
 internal fun sendNicknameResult(player: ServerPlayer, result: SelectionResult, nickname: String?) {
     val text = when (result) {
-        is SelectionResult.Success -> if (nickname == null) "Nickname reset." else "Nickname set to '$nickname'."
-        is SelectionResult.Rejected -> "Nickname could not be changed: ${result.detail ?: result.reason.name}."
-        SelectionResult.Conflict -> "The change conflicted with another operation; nothing was modified."
-        is SelectionResult.StorageFailure -> "Storage error, nothing was changed: ${result.message}"
-        SelectionResult.Cancelled -> "The change was cancelled by an event listener."
+        is SelectionResult.Success -> if (nickname == null) player.messages.text("common.nickname_reset") else player.messages.text("common.nickname_set", nickname)
+        is SelectionResult.Rejected -> player.messages.text("common.nickname_rejected", result.detail ?: result.reason.name)
+        SelectionResult.Conflict -> player.messages.text("common.conflict")
+        is SelectionResult.StorageFailure -> player.messages.text("common.storage", result.message)
+        SelectionResult.Cancelled -> player.messages.text("common.cancelled")
     }
     player.sendSystemMessage(Component.literal(text).withStyle(if (result is SelectionResult.Success) ChatFormatting.GREEN else ChatFormatting.RED))
 }

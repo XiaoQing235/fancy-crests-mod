@@ -4,6 +4,7 @@ import dev.fancycrests.api.PlayerTitleState
 import dev.fancycrests.api.TitleDefinition
 import dev.fancycrests.api.TitleSlot
 import dev.fancycrests.core.selection.Eligibility
+import dev.fancycrests.i18n.Messages
 import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
@@ -27,6 +28,7 @@ internal fun titleItem(
     state: PlayerTitleState,
     eligibility: Eligibility,
     slotLimit: Int,
+    messages: Messages = Messages.ENGLISH,
 ): ItemStack {
     val equipped = when (definition.slot) {
         TitleSlot.PREFIX -> state.prefixes
@@ -39,7 +41,7 @@ internal fun titleItem(
         ?: Items.NAME_TAG
     val stack = ItemStack(item)
     stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, index >= 0)
-    val text = titleItemText(definition, state, eligibility, slotLimit)
+    val text = titleItemText(definition, state, eligibility, slotLimit, messages)
     stack.set(DataComponents.CUSTOM_NAME, text.name)
     stack.set(DataComponents.LORE, ItemLore(text.lore))
     return stack
@@ -50,6 +52,7 @@ internal fun titleItemText(
     state: PlayerTitleState,
     eligibility: Eligibility,
     slotLimit: Int,
+    messages: Messages = Messages.ENGLISH,
 ): TitleItemText {
     val equipped = when (definition.slot) {
         TitleSlot.PREFIX -> state.prefixes
@@ -57,27 +60,28 @@ internal fun titleItemText(
     }
     val index = equipped.indexOf(definition.id)
     val locked = eligibility == Eligibility.NotEligible
-    val slotName = if (definition.slot == TitleSlot.PREFIX) "Prefix" else "Suffix"
+    val slotName = messages.text(if (definition.slot == TitleSlot.PREFIX) "menu.slot_prefix" else "menu.slot_suffix")
     val name = withoutItalic(definition.displayName)
     if (locked) name.withStyle(ChatFormatting.GRAY)
-    if (index >= 0) name.append(Component.literal(" • Equipped #${index + 1}").withStyle(ChatFormatting.GOLD))
+    if (index >= 0) name.append(Component.literal(messages.text("menu.equipped", index + 1)).withStyle(ChatFormatting.GOLD))
 
     val lore = mutableListOf<Component>()
-    lore += Component.literal("Preview: ").withStyle(ChatFormatting.GRAY).append(definition.text.copy())
+    lore += Component.literal(messages.text("menu.preview_value")).withStyle(ChatFormatting.GRAY).append(definition.text.copy())
     lore += Component.literal(
-        "Slot: ${slotName.lowercase()}" + (definition.category?.let { " | Category: $it" } ?: ""),
+        messages.text("menu.slot", slotName.lowercase(java.util.Locale.ROOT)) +
+            definition.category?.let { messages.text("menu.category", it) }.orEmpty(),
     ).withStyle(ChatFormatting.DARK_GRAY)
     lore += when {
-        index >= 0 -> Component.literal("Click to unequip").withStyle(ChatFormatting.RED)
+        index >= 0 -> Component.literal(messages.text("menu.unequip")).withStyle(ChatFormatting.RED)
         locked -> Component.literal(
             if (definition.permission != null) {
-                "Locked: requires permission '${definition.permission}' or an admin grant"
+                messages.text("menu.locked_permission", definition.permission)
             } else {
-                "Locked: requires an admin grant"
+                messages.text("menu.locked")
             },
         ).withStyle(ChatFormatting.RED)
-        equipped.size >= slotLimit -> Component.literal("$slotName slots full • Unequip one first").withStyle(ChatFormatting.RED)
-        else -> Component.literal("Click to equip").withStyle(ChatFormatting.GREEN)
+        equipped.size >= slotLimit -> Component.literal(messages.text("menu.slot_full", slotName)).withStyle(ChatFormatting.RED)
+        else -> Component.literal(messages.text("menu.equip")).withStyle(ChatFormatting.GREEN)
     }
     return TitleItemText(withoutItalic(name), lore.map(::withoutItalic))
 }

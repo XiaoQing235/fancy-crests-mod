@@ -4,6 +4,7 @@ import dev.fancycrests.api.Permissions
 import dev.fancycrests.api.PermissionVerdict
 import dev.fancycrests.core.CoreServices
 import java.util.UUID
+import dev.fancycrests.i18n.messages
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
@@ -68,7 +69,7 @@ object TitleMenuService {
     internal fun canOpen(player: ServerPlayer, core: CoreServices, target: TitleMenuTarget): Boolean {
         if (!core.isStarted) {
             player.sendSystemMessage(
-                Component.literal("Fancy Crests is still starting; try again in a moment.")
+                Component.literal(player.messages.text("menu.starting"))
                     .withStyle(ChatFormatting.RED),
             )
             return false
@@ -76,7 +77,7 @@ object TitleMenuService {
         val uuid = player.gameProfile.id()
         if (core.permissionManager.check(uuid, target.accessPermission) != PermissionVerdict.ALLOW) {
             player.sendSystemMessage(
-                Component.literal("You lack permission '${target.accessPermission}' to open this title menu.")
+                Component.literal(player.messages.text("menu.open_denied", target.accessPermission))
                     .withStyle(ChatFormatting.RED),
             )
             return false
@@ -94,7 +95,7 @@ private class TitleMenuProvider(
 ) : MenuProvider {
 
     override fun getDisplayName(): Component =
-        Component.literal(if (target.inspected) "Fancy Crests: ${target.name}" else "Fancy Crests")
+        Component.literal(if (target.inspected) viewer.messages.text("menu.inspected_title", target.name) else "Fancy Crests")
 
     override fun createMenu(containerId: Int, playerInventory: Inventory, player: Player): AbstractContainerMenu =
         TitleMenu(containerId, playerInventory, viewer, core, target, page)
