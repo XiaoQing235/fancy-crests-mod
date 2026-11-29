@@ -50,7 +50,7 @@
 
 ## 命令
 
-别名 `/names` 和 `/customnames` 与 `/fancycrests` 的行为完全一致，按习惯选用即可。
+输入 `/fc` 打开玩家菜单，输入 `/fc help` 查看可用指令。原有 `/fancycrests`、`/names` 和 `/customnames` 仍接受原写法。新写法包括 `/fc prefix equip <ID>`、`/fc suffix clear`、`/fc nickname set <文本>` 和 `/fc admin player <玩家> menu`。
 
 ### 玩家命令
 
@@ -64,7 +64,7 @@
 | `nickname reset`                | 清除昵称并恢复显示档案名称                  |
 | `nametag <on\|off>`             | 显示或隐藏允许本人查看的头顶文字            |
 
-点击菜单右上角的按钮，即可在前缀、后缀和昵称界面之间切换。在称号列表里，点击已装备的称号可以将其卸下，点击可用称号则会直接装备。进入昵称菜单后，玩家可以从管理员配置好的预设昵称中进行选择，或是重置昵称；如果想手动输入自定义昵称，则需要拥有 `fancycrests.nickname.set` 权限。需要注意，原版铁砧输入最多只支持 50 个字符（格式代码同样计入长度），如果配置允许更长的昵称，请改用昵称命令来输入。
+通过菜单顶栏切换前缀、后缀和昵称。称号列表只显示有资格使用的条目，已装备项置顶。在称号列表里，点击已装备的称号可以将其卸下，点击可用称号则会直接装备。进入昵称菜单后，玩家可以从管理员配置好的预设昵称中进行选择，或是重置昵称；如果想手动输入自定义昵称，则需要拥有 `fancycrests.nickname.set` 权限。需要注意，原版铁砧输入最多只支持 50 个字符（格式代码同样计入长度），如果配置允许更长的昵称，请改用昵称命令来输入。
 
 ### 管理员命令
 
@@ -127,7 +127,32 @@
 
 拥有昵称绕过节点后，设置昵称时会跳过保留名称检查，以及与其他在线玩家真实名称冲突的检查。禁用昵称权限并不会删除玩家已有的昵称；同样地，由于称号的本地所有权记录是独立的资格来源，拒绝某个称号的权限节点也不会撤销已有所有权。另外，控制台和 RCON 可以执行管理员命令，但无法执行仅限玩家使用的命令。
 
-## 配置
+## 三文件配置
+
+新安装会在 `config/FancyCrests/` 生成以下文件。
+
+| 文件 | 内容 |
+| --- | --- |
+| `config.yaml` | 显示通道、模板、头顶行、装备上限与昵称规则 |
+| `titles.yaml` | 以稳定 ID 为键的称号目录 |
+| `permissions.yaml` | 按玩家 UUID 组织的本地 `permissions.nodes` 规则 |
+
+已有的单文件配置可以继续使用。要切换布局，在 `config.yaml` 顶层加入 `layout: split`，把 `permissions` 整段移到 `permissions.yaml`。把 `titles` 移到 `titles.yaml`，使用原来的 `id` 作为条目键。原 `displayName`、`iconItem`、`sortOrder` 分别移到可选的 `menu.name`、`menu.icon`、`menu.order`。沿用原 ID 即可保留玩家的装备和发放记录。
+
+```yaml
+titles:
+  veteran:
+    slot: prefix
+    text: "&6[老兵]"
+    menu:
+      name: 老兵
+      icon: minecraft:gold_ingot
+      order: 10
+```
+
+在主文件中，把 `displayTemplate` 移到 `display.nameTemplate`，通道开关改为 `display.<通道>.enabled`，对应的模板覆盖改为 `display.<通道>.template`。通道名是 `nametag`（原 `headRender`）、`chat`、`tabList` 和 `placeholders`（原 `placeholdersExport`）。空目录写成 `titles: {}`，空权限写成 `permissions: {nodes: {}}`。用 `/fc admin config validate` 校验，成功后用 `/fc admin config reload` 一次应用三份文件。
+
+## 配置参考
 
 加载 `config/FancyCrests/config.yaml` 时会严格校验并报告问题的具体配置路径，未知或拼写错误的字段均视为错误。重载失败时保留当前配置；启动加载失败时使用最近一次有效副本 `config.yaml.last-good`；两者均不可用时进入保护模式，避免更改玩家已保存的称号。修复配置后重启或执行 `/fancycrests reload`。
 

@@ -50,7 +50,7 @@ Nothing needs to be installed on the client.
 
 ## Commands
 
-The aliases `/names` and `/customnames` behave exactly like `/fancycrests`; use whichever you prefer.
+Use `/fc` to open the player menu or `/fc help` for commands available to you. `/fancycrests`, `/names` and `/customnames` keep their existing syntax. The short form adds `/fc prefix equip <id>`, `/fc suffix clear`, `/fc nickname set <text>`, and `/fc admin player <player> menu`.
 
 ### Player Commands
 
@@ -64,7 +64,7 @@ The aliases `/names` and `/customnames` behave exactly like `/fancycrests`; use 
 | `nickname reset` | Clear the nickname and show the profile name again |
 | `nametag <on\|off>` | Show or hide your own permitted nametag lines |
 
-Click the buttons at the top right of the menu to switch between the prefix, suffix and nickname views. In the title list, click an equipped title to unequip it, or an available title to equip it. In the nickname menu, players can choose an administrator-configured preset or reset their nickname. Manually entering a custom nickname requires the `fancycrests.nickname.set` permission. Note that the vanilla anvil input supports at most 50 characters, including formatting codes. If the configuration allows longer nicknames, use the nickname command instead.
+Use the top row to switch between prefixes, suffixes and nicknames. The title list shows titles you are eligible to use and places equipped titles first. In the title list, click an equipped title to unequip it, or an available title to equip it. In the nickname menu, players can choose an administrator-configured preset or reset their nickname. Manually entering a custom nickname requires the `fancycrests.nickname.set` permission. Note that the vanilla anvil input supports at most 50 characters, including formatting codes. If the configuration allows longer nicknames, use the nickname command instead.
 
 ### Administrator Commands
 
@@ -127,7 +127,32 @@ Each node is evaluated in this order: explicit deny → explicit allow → opera
 
 The nickname bypass node skips reserved-name checks and checks for conflicts with other online players' real names. Disabling the nickname permission does not remove an existing nickname. Similarly, because local title ownership is an independent eligibility source, denying a title's permission node does not revoke existing ownership. The console and RCON can run administrator commands but cannot run player-only commands.
 
-## Configuration
+## Split configuration
+
+New installations generate three files in `config/FancyCrests/`:
+
+| File | Contents |
+| --- | --- |
+| `config.yaml` | Display channels, templates, nametag lines, equipment limits and nickname rules |
+| `titles.yaml` | Title definitions keyed by stable title ID |
+| `permissions.yaml` | Local `permissions.nodes` rules keyed by player UUID |
+
+Existing single-file configurations continue to load. To switch, add `layout: split` to `config.yaml` and move the `permissions` section to `permissions.yaml`. Move the `titles` list to `titles.yaml`, using each old `id` as a key. Move `displayName`, `iconItem` and `sortOrder` to the optional `menu.name`, `menu.icon` and `menu.order` fields. Keep the IDs to preserve existing equipment and grants.
+
+```yaml
+titles:
+  veteran:
+    slot: prefix
+    text: "&6[Veteran]"
+    menu:
+      name: Veteran
+      icon: minecraft:gold_ingot
+      order: 10
+```
+
+In the main file, move `displayTemplate` to `display.nameTemplate`. Move channel switches to `display.<channel>.enabled` and template overrides to `display.<channel>.template`. The channel names are `nametag` (formerly `headRender`), `chat`, `tabList` and `placeholders` (formerly `placeholdersExport`). Use `titles: {}` or `permissions: {nodes: {}}` for an empty companion file. Run `/fc admin config validate` and then `/fc admin config reload` to apply all three files together.
+
+## Configuration reference
 
 `config/FancyCrests/config.yaml` is strictly validated when loaded, and problems are reported with their exact configuration paths. Unknown or misspelled fields are errors. If a reload fails, the previous configuration remains active. If startup loading fails, the most recent valid copy (`config.yaml.last-good`) is used; if neither file is usable, protection mode prevents saved title choices from being changed. Fix the file and restart or use `/fancycrests reload`.
 
