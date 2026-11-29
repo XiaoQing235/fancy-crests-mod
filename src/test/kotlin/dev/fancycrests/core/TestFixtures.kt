@@ -70,7 +70,6 @@ object TestFixtures {
         permission = permission,
         category = null,
         iconItem = null,
-        sortOrder = 0,
     )
 
     fun config(

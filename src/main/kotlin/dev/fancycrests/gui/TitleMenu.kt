@@ -267,13 +267,10 @@ class TitleMenu private constructor(
         if (menu.target.uuid == target.uuid) menu.renderPage()
     }
 
-    private fun visibleTitles(): List<TitleDefinition> {
-        val state = core.selectionService.stateOf(target.uuid)
-        val equipped = if (menuPage == TitleMenuPage.PREFIX) state.prefixes else state.suffixes
-        return playerTitlesForPage(core.catalogService.all(), menuPage, equipped) {
-            core.selectionService.isEligible(target.uuid, it) != Eligibility.NotEligible
+    private fun visibleTitles(): List<TitleDefinition> =
+        titlesForPage(core.catalogService.all(), menuPage).filter {
+            core.selectionService.isEligible(target.uuid, it.id) != Eligibility.NotEligible
         }
-    }
 
     private fun pageCount(titleCount: Int = visibleTitles().size): Int {
         val size = if (menuPage == TitleMenuPage.NICKNAME) core.configService.current.nickname.presets.size else titleCount
@@ -500,20 +497,7 @@ class TitleMenu private constructor(
 }
 
 internal fun titlesForPage(definitions: Collection<TitleDefinition>, page: TitleMenuPage): List<TitleDefinition> =
-    definitions.filter { it.slot == page.slot }.sortedWith(
-        compareBy({ it.category ?: "" }, { it.sortOrder }, { it.id.value }),
-    )
-
-internal fun playerTitlesForPage(
-    definitions: Collection<TitleDefinition>,
-    page: TitleMenuPage,
-    equipped: List<TitleId>,
-    eligible: (TitleId) -> Boolean,
-): List<TitleDefinition> =
-    titlesForPage(definitions, page).filter { eligible(it.id) }.sortedBy {
-        val index = equipped.indexOf(it.id)
-        if (index < 0) Int.MAX_VALUE else index
-    }
+    definitions.filter { it.slot == page.slot }
 
 internal fun <T> entriesOnPage(entries: List<T>, page: Int): List<T> =
     entries.drop(page * TitleMenu.PAGE_SIZE).take(TitleMenu.PAGE_SIZE)

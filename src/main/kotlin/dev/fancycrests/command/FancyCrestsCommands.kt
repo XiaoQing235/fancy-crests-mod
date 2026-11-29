@@ -75,14 +75,12 @@ object FancyCrestsCommands {
                     val uuid = player.gameProfile.id()
                     val state = core.selectionService.stateOf(uuid)
                     val equipped = if (slot == TitleSlot.PREFIX) state.prefixes else state.suffixes
-                    val ids = if (equip) {
-                        core.catalogService.idsForSlot(slot).filter {
-                            it !in equipped && core.selectionService.isEligible(uuid, it) != Eligibility.NotEligible
-                        }
-                    } else equipped
-                    CommandSupport.suggestValues(ids.map { it.value }, builder)
-                }
-                builder.buildFuture()
+                    val ids = core.catalogService.idsForSlot(slot).filter {
+                        if (equip) it !in equipped && core.selectionService.isEligible(uuid, it) != Eligibility.NotEligible
+                        else it in equipped
+                    }
+                    CommandSupport.suggestTitleIds(ids.map { it.value }, builder)
+                } else builder.buildFuture()
             }
             .executes { ctx ->
                 if (equip) runEquip(ctx, core, slot)

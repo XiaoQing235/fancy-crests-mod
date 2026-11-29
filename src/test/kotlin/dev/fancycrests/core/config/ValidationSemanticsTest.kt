@@ -87,20 +87,6 @@ class ValidationSemanticsTest {
 
     // ---- title numbers ---------------------------------------------
 
-    @Test
-    fun `title numbers are bounded`() {
-        assertEquals(
-            10000,
-            parse(
-                """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d", "text": "x", "sortOrder": 10000}]}""",
-            ).titles.single().sortOrder,
-        )
-        assertParseError(
-            """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d", "text": "x", "sortOrder": 10001}]}""",
-            "titles[0].sortOrder",
-        )
-    }
-
     // ---- render distance -----------------------------------------------------
 
     @Test

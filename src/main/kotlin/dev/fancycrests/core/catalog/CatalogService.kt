@@ -35,7 +35,7 @@ class CatalogService(initial: Map<TitleId, TitleDefinition> = emptyMap()) {
 
     fun idsForSlot(slot: TitleSlot): List<TitleId> =
         entries.values.asSequence().filter { it.slot == slot }.map { it.id }
-            .sortedBy { it.value }.toList()
+            .toList()
 
     fun size(): Int = entries.size
 

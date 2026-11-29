@@ -42,8 +42,6 @@ class StrictIntegerFieldsTest {
             """{"nickname": {"minLength": 1.25}}""" to "nickname.minLength",
             """{"nametag": {"lines": [{"content": "x", "refreshTicks": 0.5}]}}""" to
                 "nametag.lines[0].refreshTicks",
-            """{"titles": [{"id": "t", "slot": "prefix", "displayName": "d", "text": "x", "sortOrder": 2.75}]}""" to
-                "titles[0].sortOrder",
         )) {
             val errors = errorsFor(json)
             assertTrue(

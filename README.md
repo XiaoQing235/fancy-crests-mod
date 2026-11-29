@@ -64,7 +64,7 @@ The four command roots are interchangeable aliases. Examples use `/fc`, and the 
 | `/fc nickname set <text>` / `/fc nickname reset` | Set or reset your nickname |
 | `/fc nametag <show\|hide>` | Toggle your own overhead visibility |
 
-Use the top row to switch between prefixes, suffixes and nicknames. The title list shows titles you are eligible to use and places equipped titles first. In the title list, click an equipped title to unequip it, or an available title to equip it. In the nickname menu, players can choose an administrator-configured preset or reset their nickname. Manually entering a custom nickname requires the `fancycrests.nickname.set` permission. Note that the vanilla anvil input supports at most 50 characters, including formatting codes. If the configuration allows longer nicknames, use the nickname command instead.
+Use the top row to switch between prefixes, suffixes and nicknames. The title list shows titles you are eligible to use in the order declared in `titles.yaml`. In the title list, click an equipped title to unequip it, or an available title to equip it. In the nickname menu, players can choose an administrator-configured preset or reset their nickname. Manually entering a custom nickname requires the `fancycrests.nickname.set` permission. Note that the vanilla anvil input supports at most 50 characters, including formatting codes. If the configuration allows longer nicknames, use the nickname command instead.
 
 ### Administrator Commands
 
@@ -126,7 +126,6 @@ titles:
     menu:
       name: Veteran
       icon: minecraft:gold_ingot
-      order: 10
 ```
 
 **permissions.yaml**

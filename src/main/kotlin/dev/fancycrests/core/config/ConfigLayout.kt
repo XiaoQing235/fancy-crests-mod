@@ -14,10 +14,10 @@ internal object ConfigLayout {
         "tabList" to "tabList",
         "placeholders" to "placeholdersExport",
     )
-    private val menuFields = mapOf("name" to "displayName", "icon" to "iconItem", "order" to "sortOrder")
+    private val menuFields = mapOf("name" to "displayName", "icon" to "iconItem")
 
     val defaultTitles = """
-        # Add titles by ID. Keep the ID stable after granting a title.
+        # Titles appear in the order declared below. Keep an ID stable after granting it.
         # titles:
         #   veteran:
         #     slot: prefix

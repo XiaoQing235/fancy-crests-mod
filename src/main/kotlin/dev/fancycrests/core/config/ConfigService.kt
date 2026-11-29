@@ -157,7 +157,6 @@ data class TitleConfig(
     val permission: String?,
     val category: String?,
     val iconItem: String?,
-    val sortOrder: Int,
 )
 
 private const val DEFAULT_NAMETAG_PREVIEW_LINES = 10
@@ -190,7 +189,6 @@ data class FancyCrestsConfig(
                 permission = title.permission,
                 category = title.category,
                 iconItem = title.iconItem,
-                sortOrder = title.sortOrder,
             )
         }
         return map
@@ -222,7 +220,6 @@ private object NumericBounds {
     /** 0 disables the slot entirely; 10 is the practical prefix/suffix cap. */
     val EQUIP_LIMIT = 0..10
     val NICKNAME_LENGTH = 1..64
-    val SORT_ORDER = 0..10000
     val DISTANCE_BLOCKS = 8.0..128.0
 }
 
@@ -783,7 +780,7 @@ class ConfigService(
         val RENDER = setOf("distanceBlocks", "offset", "lineSpacing")
         val OFFSET = setOf("x", "y", "z")
         val TITLE = setOf(
-            "id", "slot", "displayName", "text", "permission", "category", "iconItem", "sortOrder",
+            "id", "slot", "displayName", "text", "permission", "category", "iconItem",
         )
     }
 
@@ -1015,7 +1012,6 @@ class ConfigService(
                     permission = obj.string("permission", null, "$path.permission", errors)?.takeIf { it.isNotBlank() },
                     category = obj.string("category", null, "$path.category", errors)?.takeIf { it.isNotBlank() },
                     iconItem = obj.string("iconItem", null, "$path.iconItem", errors)?.takeIf { it.isNotBlank() },
-                    sortOrder = obj.strictInt("sortOrder", 0, "$path.sortOrder", errors, NumericBounds.SORT_ORDER),
                 )
             }
         }

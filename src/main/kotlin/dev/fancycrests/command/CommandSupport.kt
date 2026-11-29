@@ -2,7 +2,12 @@ package dev.fancycrests.command
 
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
+import com.mojang.brigadier.context.StringRange
+import com.mojang.brigadier.suggestion.Suggestion
+import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import dev.fancycrests.api.Permissions
 import dev.fancycrests.api.PermissionVerdict
 import dev.fancycrests.core.CoreServices
@@ -118,6 +123,15 @@ object CommandSupport {
     /** Suggests [values] (strings) through the vanilla suggestion helper. */
     fun suggestValues(values: Iterable<String>, builder: SuggestionsBuilder) {
         SharedSuggestionProvider.suggest(values, builder)
+    }
+
+    /** Builds title suggestions in catalog order, bypassing SuggestionsBuilder's alphabetical sort. */
+    fun suggestTitleIds(ids: Iterable<String>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
+        val range = StringRange.between(builder.start, builder.input.length)
+        val suggestions = ids.filter {
+            it != builder.remaining && SharedSuggestionProvider.matchesSubStr(builder.remainingLowerCase, it.lowercase(Locale.ROOT))
+        }.map { Suggestion(range, it) }
+        return CompletableFuture.completedFuture(Suggestions(range, suggestions))
     }
 
     /** Standard node list for command docs/feedback. */

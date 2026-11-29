@@ -29,7 +29,6 @@ data class TitleDefinition(
     val category: String?,
     /** Item id used as the menu icon; may be null. */
     val iconItem: String?,
-    val sortOrder: Int,
 )
 
 /** Immutable per-player selection state. Lists keep equip order, no duplicates. */

@@ -33,13 +33,13 @@ class ConfigLayoutTest {
                     text: "&6[Veteran]"
                     menu:
                       icon: minecraft:gold_ingot
-                      order: 5
+                  builder: {slot: prefix, text: Builder}
             """.trimIndent())
             assertIs<ConfigLoadResult.Success>(awaitResult(service::reloadAsync))
-            val veteran = service.current.titles.single()
+            val veteran = service.current.titles.first()
+            assertEquals(listOf("veteran", "builder"), service.current.toTitleDefinitions().keys.map { it.value })
             assertEquals("veteran", veteran.id)
             assertEquals("&6[Veteran]", veteran.displayName)
-            assertEquals(5, veteran.sortOrder)
 
             assertIs<ConfigLoadResult.Success>(awaitResult {
                 service.setAdminSetting(AdminSetting.CHAT, JsonPrimitive(true), it)
@@ -53,7 +53,7 @@ class ConfigLayoutTest {
             Files.writeString(titles, "titles: {veteran: {slot: invalid, text: Veteran}}")
             val failure = assertIs<ConfigLoadResult.Failure>(awaitResult(service::reloadAsync))
             assertEquals("titles.yaml:titles.veteran.slot", failure.errors.single().path)
-            assertEquals(veteran, service.current.titles.single())
+            assertEquals(veteran, service.current.titles.first())
             Files.delete(titles)
         } finally {
             service.stop()
@@ -62,7 +62,7 @@ class ConfigLayoutTest {
         try {
             val fallback = assertIs<ConfigLoadResult.Success>(restarted.loadOrCreate())
             assertEquals(LoadState.FALLBACK_LAST_GOOD, fallback.state)
-            assertEquals("veteran", fallback.config.titles.single().id)
+            assertEquals(listOf("veteran", "builder"), fallback.config.titles.map { it.id })
             assertEquals(listOf("example.veteran"), fallback.config.permissions.nodes[player]?.allow)
         } finally {
             restarted.stop()

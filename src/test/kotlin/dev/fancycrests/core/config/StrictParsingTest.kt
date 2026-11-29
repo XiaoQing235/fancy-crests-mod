@@ -159,7 +159,7 @@ class StrictParsingTest {
           "titles": [
             {"id": "vip", "slot": "prefix", "displayName": "VIP", "text": "[VIP]",
               "permission": "fancycrests.title.vip", "category": "donor",
-              "iconItem": "minecraft:diamond", "sortOrder": 5}
+              "iconItem": "minecraft:diamond"}
           ]
         }
         """.trimIndent()

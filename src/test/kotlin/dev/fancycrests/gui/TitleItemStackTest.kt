@@ -25,7 +25,7 @@ class TitleItemStackTest {
     private val id = TitleId("test")
     private val definition = TitleDefinition(
         id = id, slot = TitleSlot.PREFIX, displayName = Component.literal("Test"),
-        text = Component.literal("[Test]"), permission = null, category = null, iconItem = null, sortOrder = 0,
+        text = Component.literal("[Test]"), permission = null, category = null, iconItem = null,
     )
 
     @BeforeTest

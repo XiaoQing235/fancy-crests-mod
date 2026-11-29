@@ -64,10 +64,8 @@ class FancyCrestsPublicApi(
     // Read-only catalog queries (any thread)
     // ----------------------------------------------------------------------
 
-    /** All catalog titles, ordered by [TitleDefinition.sortOrder] then id. */
-    fun listTitles(): List<TitleDefinition> =
-        core.catalogService.all()
-            .sortedWith(compareBy({ it.sortOrder }, { it.id.value }))
+    /** All catalog titles in configuration declaration order. */
+    fun listTitles(): List<TitleDefinition> = core.catalogService.all().toList()
 
     fun findTitle(id: TitleId): TitleDefinition? = core.catalogService.get(id)
 

@@ -53,8 +53,7 @@ internal object AdminCommands {
     ): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("titleId", StringArgumentType.greedyString())
                 .suggests { _, builder ->
-                    CommandSupport.suggestValues(core.catalogService.all().map { it.id.value }, builder)
-                    builder.buildFuture()
+                    CommandSupport.suggestTitleIds(core.catalogService.all().map { it.id.value }, builder)
                 }
                 .executes { ctx ->
                     val node = if (grant) Permissions.GRANT else Permissions.REVOKE

@@ -78,7 +78,6 @@ internal object ConfigYamlComments {
             #     displayName: Example
             #     text: "&a[Example]"
             #     iconItem: minecraft:name_tag
-            #     sortOrder: 0
         """.trimIndent(),
     )
 

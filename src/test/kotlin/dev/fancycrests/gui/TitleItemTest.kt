@@ -26,7 +26,6 @@ class TitleItemTest {
         permission = null,
         category = "Test",
         iconItem = null,
-        sortOrder = 0,
     )
 
     private fun state(prefixes: List<TitleId> = emptyList(), suffixes: List<TitleId> = emptyList()) =
